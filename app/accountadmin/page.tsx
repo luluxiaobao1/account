@@ -1325,6 +1325,7 @@ interface BillCheckRow {
     pkgBuy: BillCheckAmount;     // 资源包购买
     pkgOffset: BillCheckAmount;  // 资源包抵扣
     adjust: BillCheckAmount;     // 增减项金额
+    settle: BillCheckAmount;     // 结算账单
 }
 
 const billCheckFeeTypeLabel: Record<BillCheckRow["feeType"], string> = {
@@ -1339,16 +1340,25 @@ const billCheckAmountGroups = [
     { key: "pkgBuy", label: "资源包购买", headBg: "bg-emerald-100", subHeadBg: "bg-emerald-50", cellBg: "bg-emerald-50/40" },
     { key: "pkgOffset", label: "资源包抵扣", headBg: "bg-amber-100", subHeadBg: "bg-amber-50", cellBg: "bg-amber-50/40" },
     { key: "adjust", label: "增减项金额", headBg: "bg-purple-100", subHeadBg: "bg-purple-50", cellBg: "bg-purple-50/40" },
+    { key: "settle", label: "结算账单", headBg: "bg-cyan-100", subHeadBg: "bg-cyan-50", cellBg: "bg-cyan-50/40" },
     { key: "total", label: "总账单", headBg: "bg-rose-100", subHeadBg: "bg-rose-50", cellBg: "bg-rose-50/40" },
 ] as const;
 
 // 账单核对 - 表格展示行：在原始行基础上补充计算字段「总账单」
 type BillCheckViewRow = BillCheckRow & { total: BillCheckAmount };
-// 总账单 = 按量计费 + 资源包购买 - 资源包抵扣 + 增减项金额（本月、上月分别计算）
-const calcBillCheckTotal = (r: BillCheckRow): BillCheckAmount => ({
-    cur: r.payg.cur + r.pkgBuy.cur - r.pkgOffset.cur + r.adjust.cur,
-    last: r.payg.last + r.pkgBuy.last - r.pkgOffset.last + r.adjust.last,
+// 结算账单 = 按量计费 + 资源包购买 - 资源包抵扣（本月、上月分别计算）
+const calcBillCheckSettle = (r: BillCheckRow): BillCheckAmount => ({
+    cur: r.payg.cur + r.pkgBuy.cur - r.pkgOffset.cur,
+    last: r.payg.last + r.pkgBuy.last - r.pkgOffset.last,
 });
+// 总账单 = 结算账单 + 增减项金额（本月、上月分别计算）
+const calcBillCheckTotal = (r: BillCheckRow): BillCheckAmount => {
+    const settle = calcBillCheckSettle(r);
+    return {
+        cur: settle.cur + r.adjust.cur,
+        last: settle.last + r.adjust.last,
+    };
+};
 
 type BillCheckGroupKey = (typeof billCheckAmountGroups)[number]["key"];
 
@@ -1373,18 +1383,18 @@ const billCheckInitialConfirms: Record<string, BillCheckConfirm> = {
 };
 
 const billCheckRawRows: BillCheckRow[] = [
-    { statMonth: "202610", compareMonth: "202609", productName: "AI沙箱 Sandbox", productKey: "sandbox", feeType: "normal", payg: { cur: 121544.9, last: 29147.17 }, pkgBuy: { cur: 20000, last: 10000 }, pkgOffset: { cur: 15320.5, last: 8650.22 }, adjust: { cur: 0, last: 0 } },
-    { statMonth: "202610", compareMonth: "202609", productName: "AI沙箱 Sandbox", productKey: "sandbox", feeType: "supplement", payg: { cur: 18630.42, last: 0 }, pkgBuy: { cur: 0, last: 0 }, pkgOffset: { cur: 0, last: 0 }, adjust: { cur: 1200, last: 0 } },
-    { statMonth: "202610", compareMonth: "202609", productName: "云数仓 DLW", productKey: "cdw_qilin", feeType: "normal", payg: { cur: 198412.27, last: 155205.31 }, pkgBuy: { cur: 50000, last: 50000 }, pkgOffset: { cur: 46210.8, last: 42108.65 }, adjust: { cur: -3500, last: -2000 } },
-    { statMonth: "202610", compareMonth: "202609", productName: "MPP数据库 StarRocks", productKey: "starrocks", feeType: "normal", payg: { cur: 192281.48, last: 160207.09 }, pkgBuy: { cur: 30000, last: 45000 }, pkgOffset: { cur: 38760.12, last: 40210.37 }, adjust: { cur: 0, last: 800 } },
-    { statMonth: "202610", compareMonth: "202609", productName: "云数据库 PGSQL", productKey: "pgsql_hulk", feeType: "normal", payg: { cur: 54389.26, last: 49207.67 }, pkgBuy: { cur: 8000, last: 8000 }, pkgOffset: { cur: 7650.3, last: 7420.18 }, adjust: { cur: 0, last: 0 } },
-    { statMonth: "202610", compareMonth: "202609", productName: "云舟观测 GC", productKey: "firehawk", feeType: "normal", payg: { cur: 29383.55, last: 26866.43 }, pkgBuy: { cur: 5000, last: 3000 }, pkgOffset: { cur: 4210.66, last: 2980.15 }, adjust: { cur: 500, last: 0 } },
-    { statMonth: "202609", compareMonth: "202608", productName: "AI沙箱 Sandbox", productKey: "sandbox", feeType: "normal", payg: { cur: 29147.17, last: 21360.04 }, pkgBuy: { cur: 10000, last: 10000 }, pkgOffset: { cur: 8650.22, last: 6120.5 }, adjust: { cur: 0, last: 0 } },
-    { statMonth: "202609", compareMonth: "202608", productName: "云数仓 DLW", productKey: "cdw_qilin", feeType: "normal", payg: { cur: 155205.31, last: 148730.66 }, pkgBuy: { cur: 50000, last: 40000 }, pkgOffset: { cur: 42108.65, last: 39876.2 }, adjust: { cur: -2000, last: 0 } },
-    { statMonth: "202609", compareMonth: "202608", productName: "MPP数据库 StarRocks", productKey: "starrocks", feeType: "normal", payg: { cur: 160207.09, last: 171455.83 }, pkgBuy: { cur: 45000, last: 30000 }, pkgOffset: { cur: 40210.37, last: 36540.9 }, adjust: { cur: 800, last: 800 } },
-    { statMonth: "202609", compareMonth: "202608", productName: "云数据库 PGSQL", productKey: "pgsql_hulk", feeType: "normal", payg: { cur: 49207.67, last: 47810.25 }, pkgBuy: { cur: 8000, last: 6000 }, pkgOffset: { cur: 7420.18, last: 6955.4 }, adjust: { cur: 0, last: 0 } },
-    { statMonth: "202609", compareMonth: "202608", productName: "云舟观测 GC", productKey: "firehawk", feeType: "normal", payg: { cur: 26866.43, last: 25102.7 }, pkgBuy: { cur: 3000, last: 3000 }, pkgOffset: { cur: 2980.15, last: 2733.6 }, adjust: { cur: 0, last: 0 } },
-    { statMonth: "202609", compareMonth: "202608", productName: "云舟观测 GC", productKey: "firehawk", feeType: "supplement", payg: { cur: 3260.8, last: 0 }, pkgBuy: { cur: 0, last: 0 }, pkgOffset: { cur: 0, last: 0 }, adjust: { cur: -300, last: 0 } },
+    { statMonth: "202610", compareMonth: "202609", productName: "AI沙箱 Sandbox", productKey: "sandbox", feeType: "normal", payg: { cur: 121544.9, last: 29147.17 }, pkgBuy: { cur: 20000, last: 10000 }, pkgOffset: { cur: 15320.5, last: 8650.22 }, adjust: { cur: 0, last: 0 }, settle: { cur: 126224.4, last: 30496.95 } },
+    { statMonth: "202610", compareMonth: "202609", productName: "AI沙箱 Sandbox", productKey: "sandbox", feeType: "supplement", payg: { cur: 18630.42, last: 0 }, pkgBuy: { cur: 0, last: 0 }, pkgOffset: { cur: 0, last: 0 }, adjust: { cur: 1200, last: 0 }, settle: { cur: 18630.42, last: 0 } },
+    { statMonth: "202610", compareMonth: "202609", productName: "云数仓 DLW", productKey: "cdw_qilin", feeType: "normal", payg: { cur: 198412.27, last: 155205.31 }, pkgBuy: { cur: 50000, last: 50000 }, pkgOffset: { cur: 46210.8, last: 42108.65 }, adjust: { cur: -3500, last: -2000 }, settle: { cur: 202201.47, last: 163096.66 } },
+    { statMonth: "202610", compareMonth: "202609", productName: "MPP数据库 StarRocks", productKey: "starrocks", feeType: "normal", payg: { cur: 192281.48, last: 160207.09 }, pkgBuy: { cur: 30000, last: 45000 }, pkgOffset: { cur: 38760.12, last: 40210.37 }, adjust: { cur: 0, last: 800 }, settle: { cur: 183521.36, last: 164996.72 } },
+    { statMonth: "202610", compareMonth: "202609", productName: "云数据库 PGSQL", productKey: "pgsql_hulk", feeType: "normal", payg: { cur: 54389.26, last: 49207.67 }, pkgBuy: { cur: 8000, last: 8000 }, pkgOffset: { cur: 7650.3, last: 7420.18 }, adjust: { cur: 0, last: 0 }, settle: { cur: 54738.96, last: 49787.49 } },
+    { statMonth: "202610", compareMonth: "202609", productName: "云舟观测 GC", productKey: "firehawk", feeType: "normal", payg: { cur: 29383.55, last: 26866.43 }, pkgBuy: { cur: 5000, last: 3000 }, pkgOffset: { cur: 4210.66, last: 2980.15 }, adjust: { cur: 500, last: 0 }, settle: { cur: 30172.89, last: 26886.28 } },
+    { statMonth: "202609", compareMonth: "202608", productName: "AI沙箱 Sandbox", productKey: "sandbox", feeType: "normal", payg: { cur: 29147.17, last: 21360.04 }, pkgBuy: { cur: 10000, last: 10000 }, pkgOffset: { cur: 8650.22, last: 6120.5 }, adjust: { cur: 0, last: 0 }, settle: { cur: 30496.95, last: 25239.54 } },
+    { statMonth: "202609", compareMonth: "202608", productName: "云数仓 DLW", productKey: "cdw_qilin", feeType: "normal", payg: { cur: 155205.31, last: 148730.66 }, pkgBuy: { cur: 50000, last: 40000 }, pkgOffset: { cur: 42108.65, last: 39876.2 }, adjust: { cur: -2000, last: 0 }, settle: { cur: 163096.66, last: 148854.46 } },
+    { statMonth: "202609", compareMonth: "202608", productName: "MPP数据库 StarRocks", productKey: "starrocks", feeType: "normal", payg: { cur: 160207.09, last: 171455.83 }, pkgBuy: { cur: 45000, last: 30000 }, pkgOffset: { cur: 40210.37, last: 36540.9 }, adjust: { cur: 800, last: 800 }, settle: { cur: 164996.72, last: 164914.93 } },
+    { statMonth: "202609", compareMonth: "202608", productName: "云数据库 PGSQL", productKey: "pgsql_hulk", feeType: "normal", payg: { cur: 49207.67, last: 47810.25 }, pkgBuy: { cur: 8000, last: 6000 }, pkgOffset: { cur: 7420.18, last: 6955.4 }, adjust: { cur: 0, last: 0 }, settle: { cur: 49787.49, last: 46854.85 } },
+    { statMonth: "202609", compareMonth: "202608", productName: "云舟观测 GC", productKey: "firehawk", feeType: "normal", payg: { cur: 26866.43, last: 25102.7 }, pkgBuy: { cur: 3000, last: 3000 }, pkgOffset: { cur: 2980.15, last: 2733.6 }, adjust: { cur: 0, last: 0 }, settle: { cur: 26886.28, last: 25369.1 } },
+    { statMonth: "202609", compareMonth: "202608", productName: "云舟观测 GC", productKey: "firehawk", feeType: "supplement", payg: { cur: 3260.8, last: 0 }, pkgBuy: { cur: 0, last: 0 }, pkgOffset: { cur: 0, last: 0 }, adjust: { cur: -300, last: 0 }, settle: { cur: 3260.8, last: 0 } },
 ];
 
 // 账单核对 - 产品筛选下拉选项（按产品标识去重）
@@ -17186,7 +17196,7 @@ export default function AdminPage() {
                             <div className="flex-1 bg-gray-50 p-6 overflow-auto">
                                 <div className="mb-4 rounded-lg border border-blue-100 bg-blue-50/60 px-4 py-3">
                                     <p className="text-[13px] leading-[1.9] text-blue-600">
-                                        按产品对比统计月份与对比月份的各项金额（单位：元）。按量计费、资源包购买、资源包抵扣、增减项金额、总账单均展示本月、上月及环比；总账单 = 按量计费 + 资源包购买 - 资源包抵扣 + 增减项金额；环比 = (本月 - 上月) / 上月，上月为 0 时展示「-」。
+                                        按产品对比统计月份与对比月份的各项金额（单位：元）。按量计费、资源包购买、资源包抵扣、增减项金额、结算账单、总账单均展示本月、上月及环比；结算账单 = 按量计费 + 资源包购买 - 资源包抵扣；总账单 = 结算账单 + 增减项金额；环比 = (本月 - 上月) / 上月，上月为 0 时展示「-」。
                                     </p>
                                 </div>
                                 {/* 筛选工具栏：产品、账期月份 */}
@@ -17221,7 +17231,7 @@ export default function AdminPage() {
                                 </div>
                                 <div className="overflow-hidden rounded-lg border border-gray-200 bg-white">
                                     <div className="overflow-x-auto">
-                                        <table className="w-full min-w-[3350px] border-collapse">
+                                        <table className="w-full min-w-[4000px] border-collapse">
                                             <thead className="bg-gray-50">
                                                 <tr className="border-b border-gray-200">
                                                     <th rowSpan={2} className={`${thBase} text-left`}>统计月份</th>
