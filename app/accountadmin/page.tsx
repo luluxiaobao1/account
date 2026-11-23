@@ -6,6 +6,7 @@ import {
     updatePackageApi,
     setPackageStatusApi,
 } from "@/lib/packages-api";
+import BillingStrategyDetail, { genStrategyItems, type StrategyItem, type StrategyProduct } from "./BillingStrategyDetail";
 
 // 智汇云产品数据
 // portal：部署Portal，值为 Portal 名称（即企业名称，对应「平台配置-企业配置」中已开启独立Portal的企业：360集团 / 公共Portal）
@@ -206,6 +207,43 @@ const zhihuiProductsData = [
         linkedProductId: null,
     },
 ];
+
+// 产品计费策略列表数据
+const billingStrategyData: { id: number; product: string; createTime: string; updateTime: string }[] = (() => {
+    const base = [
+        { product: "MPP数据库 StarRocks（starrocks）", time: "2026-09-14 18:29:38" },
+        { product: "OLAP存储 Driud （druid）", time: "2026-09-14 18:29:07" },
+        { product: "云数仓 DLW（cdw_qilin）", time: "2026-09-14 18:12:11" },
+        { product: "AI沙箱 Sandbox（sandbox）", time: "2026-09-08 19:57:38" },
+        { product: "智能体记忆 AMS（memory）", time: "2026-09-08 10:35:17" },
+        { product: "大数据存储 QHDFS（file_storage）", time: "2026-09-07 20:42:52" },
+        { product: "文件系统 PoleFS（cloud_drive）", time: "2026-09-07 20:05:06" },
+        { product: "对象存储 OBS（s3_qilin）", time: "2026-09-04 16:43:37" },
+        { product: "AI开发 TAI（tai）", time: "2026-06-29 15:08:24" },
+        { product: "消息队列 Kafka（qbus）", time: "2026-06-03 18:03:27" },
+    ];
+    const extra = [
+        "云主机 ECS（ecs）", "容器服务 K8S（k8s）", "负载均衡 SLB（slb）", "云数据库 MySQL（mysql）", "云缓存 Redis（redis）",
+        "搜索服务 ES（elasticsearch）", "离线数仓 Hive（hive）", "实时计算 Flink（flink）", "API市场 APIMKT（apimarket）", "大模型服务 LLM（llm）",
+        "云硬盘 EBS（ebs）", "弹性公网IP（eip）", "内容分发 CDN（cdn）", "域名解析 DNS（dns）", "日志服务 SLS（sls）",
+        "云监控 CMS（cms）", "数据湖 Iceberg（iceberg）", "图数据库 Nebula（nebula）", "时序数据库 TSDB（tsdb）", "向量数据库 Milvus（milvus）",
+        "消息队列 RocketMQ（rocketmq）", "云函数 FaaS（faas）", "镜像仓库 Harbor（harbor）", "GPU算力 GPU（gpu）", "批量计算 Batch（batch）",
+        "数据传输 DTS（dts）", "数据集成 DI（data_integration）", "数据开发 IDE（data_ide）", "数据质量 DQ（data_quality）", "数据地图 DMap（data_map）",
+        "分布式数据库 TiDB（tidb）", "文档数据库 MongoDB（mongodb）", "列式数据库 ClickHouse（clickhouse）", "宽表存储 HBase（hbase）", "调度系统 Airflow（airflow）",
+        "NAT网关（nat）", "专线接入 DC（direct_connect）", "VPN网关（vpn）", "WAF防火墙（waf）", "DDoS防护（ddos）",
+        "密钥管理 KMS（kms）", "证书管理 SSL（ssl）", "堡垒机 Bastion（bastion）", "短信服务 SMS（sms）", "邮件推送 EDM（edm）",
+        "语音识别 ASR（asr）", "语音合成 TTS（tts）", "图像识别 OCR（ocr）", "机器翻译 MT（mt）", "知识库 KB（knowledge_base）",
+        "智能体平台 Agent（agent）", "模型训练 Train（train）", "模型推理 Infer（infer）",
+    ];
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const list = base.map((b, i) => ({ id: i + 1, product: b.product, createTime: b.time, updateTime: b.time }));
+    extra.forEach((p, i) => {
+        const d = new Date(2026, 4, 28 - i * 3, 9 + (i % 9), (i * 7) % 60, (i * 13) % 60);
+        const t = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+        list.push({ id: base.length + i + 1, product: p, createTime: t, updateTime: t });
+    });
+    return list;
+})();
 
 // 产品计费项数据
 const billingItemsData = [
@@ -1301,7 +1339,16 @@ const billCheckAmountGroups = [
     { key: "pkgBuy", label: "资源包购买", headBg: "bg-emerald-100", subHeadBg: "bg-emerald-50", cellBg: "bg-emerald-50/40" },
     { key: "pkgOffset", label: "资源包抵扣", headBg: "bg-amber-100", subHeadBg: "bg-amber-50", cellBg: "bg-amber-50/40" },
     { key: "adjust", label: "增减项金额", headBg: "bg-purple-100", subHeadBg: "bg-purple-50", cellBg: "bg-purple-50/40" },
+    { key: "total", label: "总账单", headBg: "bg-rose-100", subHeadBg: "bg-rose-50", cellBg: "bg-rose-50/40" },
 ] as const;
+
+// 账单核对 - 表格展示行：在原始行基础上补充计算字段「总账单」
+type BillCheckViewRow = BillCheckRow & { total: BillCheckAmount };
+// 总账单 = 按量计费 + 资源包购买 - 资源包抵扣 + 增减项金额（本月、上月分别计算）
+const calcBillCheckTotal = (r: BillCheckRow): BillCheckAmount => ({
+    cur: r.payg.cur + r.pkgBuy.cur - r.pkgOffset.cur + r.adjust.cur,
+    last: r.payg.last + r.pkgBuy.last - r.pkgOffset.last + r.adjust.last,
+});
 
 type BillCheckGroupKey = (typeof billCheckAmountGroups)[number]["key"];
 
@@ -9463,6 +9510,23 @@ export default function AdminPage() {
     const [billingCurrentPage, setBillingCurrentPage] = useState(1);
     const [billingPageSize, setBillingPageSize] = useState(10);
     const billingTotalCount = 2160; // 总数据量
+
+    // 产品计费策略列表相关状态
+    const [strategyProductFilter, setStrategyProductFilter] = useState("");
+    const [strategyCreateStart, setStrategyCreateStart] = useState("");
+    const [strategyCreateEnd, setStrategyCreateEnd] = useState("");
+    const [strategyUpdateStart, setStrategyUpdateStart] = useState("");
+    const [strategyUpdateEnd, setStrategyUpdateEnd] = useState("");
+    const [strategyCurrentPage, setStrategyCurrentPage] = useState(1);
+    const [strategyPageSize, setStrategyPageSize] = useState(10);
+    const [strategyJumpPage, setStrategyJumpPage] = useState("1");
+    // 计费策略管理详情（价格与折扣设置）：当前打开的产品；各产品计费项按产品 id 缓存，返回列表后再进入仍保留修改
+    const [strategyDetail, setStrategyDetail] = useState<StrategyProduct | null>(null);
+    const [strategyItemsMap, setStrategyItemsMap] = useState<Record<number, StrategyItem[]>>({});
+    const openStrategyDetail = (row: StrategyProduct) => {
+        setStrategyItemsMap(prev => (prev[row.id] ? prev : { ...prev, [row.id]: genStrategyItems(row) }));
+        setStrategyDetail(row);
+    };
     
     // 产品套餐相关状态
     const [resourcePackageTab, setResourcePackageTab] = useState<"packages" | "tasks">("packages"); // 套餐/发放任务tab
@@ -10849,14 +10913,15 @@ export default function AdminPage() {
                                     产品计费项
                                 </div>
                                 <div
-                                    onClick={() => setCurrentMenu('product-billing')}
-                                    className={`pl-[30px] pr-3 py-2 rounded-md cursor-pointer transition-colors duration-[140ms] text-[13px] ${
+                                    onClick={() => { setCurrentMenu('product-billing'); setStrategyDetail(null); }}
+                                    className={`pl-[30px] pr-3 py-2 rounded-md cursor-pointer transition-colors duration-[140ms] text-[13px] flex items-center justify-between ${
                                         currentMenu === 'product-billing'
                                             ? 'bg-[#3d3d3d] text-white'
                                             : 'text-[#cecece] hover:text-white hover:bg-[#3a3a3a]'
                                     }`}
                                 >
-                                    产品计费策略
+                                    <span>产品计费策略</span>
+                                    <span className="ml-1.5 px-1 py-0.5 text-[10px] leading-none rounded bg-orange-500 text-white flex-shrink-0">本期改动</span>
                                 </div>
                                 <div
                                     onClick={() => setCurrentMenu('product-package')}
@@ -11096,6 +11161,7 @@ export default function AdminPage() {
                                     }`}
                                 >
                                     <span>地域可用区</span>
+                                    <span className="ml-1.5 px-1 py-0.5 text-[10px] leading-none rounded bg-orange-500 text-white flex-shrink-0">本期改动</span>
                                 </div>
                                 <div
                                     onClick={() => setCurrentMenu('platform-billing')}
@@ -11106,7 +11172,6 @@ export default function AdminPage() {
                                     }`}
                                 >
                                     <span>计费配置</span>
-                                    <span className="ml-1.5 px-1 py-0.5 text-[10px] leading-none rounded bg-orange-500 text-white flex-shrink-0">本期改动</span>
                                 </div>
                             </div>
                         )}
@@ -13842,23 +13907,177 @@ export default function AdminPage() {
                         </div>
                     )}
                     
+                    {/* 计费策略管理（产品计费项价格与折扣设置） */}
+                    {currentMenu === 'product-billing' && strategyDetail && (
+                        <div className="flex-1 min-w-0 bg-gray-50 p-6 overflow-auto">
+                            <BillingStrategyDetail
+                                key={strategyDetail.id}
+                                product={strategyDetail}
+                                items={strategyItemsMap[strategyDetail.id] || []}
+                                onItemsChange={(list) => setStrategyItemsMap(prev => ({ ...prev, [strategyDetail.id]: list }))}
+                                onBack={() => setStrategyDetail(null)}
+                            />
+                        </div>
+                    )}
+
                     {/* 产品计费策略页面 */}
-                    {currentMenu === 'product-billing' && (
+                    {currentMenu === 'product-billing' && !strategyDetail && (
                         <div className="flex-1 bg-gray-50 p-6 overflow-auto">
-                            {/* 功能开发中提示 */}
-                            <div className="bg-white rounded-lg border border-gray-200 p-12">
-                                <div className="text-center">
-                                    <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                                        <svg className="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                            {(() => {
+                                const filtered = billingStrategyData.filter(row => {
+                                    if (strategyProductFilter && row.product !== strategyProductFilter) return false;
+                                    const c = row.createTime.slice(0, 10);
+                                    const u = row.updateTime.slice(0, 10);
+                                    if (strategyCreateStart && c < strategyCreateStart) return false;
+                                    if (strategyCreateEnd && c > strategyCreateEnd) return false;
+                                    if (strategyUpdateStart && u < strategyUpdateStart) return false;
+                                    if (strategyUpdateEnd && u > strategyUpdateEnd) return false;
+                                    return true;
+                                });
+                                const total = filtered.length;
+                                const totalPages = Math.max(1, Math.ceil(total / strategyPageSize));
+                                const page = Math.min(strategyCurrentPage, totalPages);
+                                const rows = filtered.slice((page - 1) * strategyPageSize, page * strategyPageSize);
+                                const goPage = (p: number) => {
+                                    const n = Math.min(totalPages, Math.max(1, p));
+                                    setStrategyCurrentPage(n);
+                                    setStrategyJumpPage(String(n));
+                                };
+                                const resetPage = () => { setStrategyCurrentPage(1); setStrategyJumpPage("1"); };
+                                // 页码列表（最多展示 7 个）
+                                let startP = Math.max(1, page - 3);
+                                const endP = Math.min(totalPages, startP + 6);
+                                startP = Math.max(1, endP - 6);
+                                const pages: number[] = [];
+                                for (let i = startP; i <= endP; i++) pages.push(i);
+                                const dateRange = (
+                                    label: string,
+                                    start: string, setStart: (v: string) => void,
+                                    end: string, setEnd: (v: string) => void,
+                                ) => (
+                                    <div className="h-8 w-[400px] flex items-center px-3 border border-gray-300 rounded bg-white text-sm focus-within:border-[#0f73f6]">
+                                        <svg className="w-3.5 h-3.5 text-gray-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <circle cx="12" cy="12" r="9" strokeWidth={2} />
+                                            <path strokeLinecap="round" strokeWidth={2} d="M12 7v5l3 2" />
                                         </svg>
+                                        <input
+                                            type="date"
+                                            title={label}
+                                            value={start}
+                                            onChange={(e) => { setStart(e.target.value); resetPage(); }}
+                                            className={`flex-1 min-w-0 text-center bg-transparent outline-none ${start ? 'text-gray-900' : 'text-gray-400'}`}
+                                        />
+                                        <span className="px-2 text-gray-700">至</span>
+                                        <input
+                                            type="date"
+                                            title={label}
+                                            value={end}
+                                            onChange={(e) => { setEnd(e.target.value); resetPage(); }}
+                                            className={`flex-1 min-w-0 text-center bg-transparent outline-none ${end ? 'text-gray-900' : 'text-gray-400'}`}
+                                        />
                                     </div>
-                                    <h3 className="text-lg font-medium text-gray-900 mb-1">
-                                        智汇云产品计费策略
-                                    </h3>
-                                    <p className="text-gray-500">功能开发中...</p>
-                                </div>
-                            </div>
+                                );
+                                return (
+                                    <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
+                                        {/* 筛选栏 */}
+                                        <div className="flex items-center gap-1.5 px-4 py-4 border-b border-gray-200">
+                                            <select
+                                                value={strategyProductFilter}
+                                                onChange={(e) => { setStrategyProductFilter(e.target.value); resetPage(); }}
+                                                className={`h-8 w-[200px] px-3 border border-gray-300 rounded text-sm bg-white focus:outline-none focus:border-[#0f73f6] ${strategyProductFilter ? 'text-gray-900' : 'text-gray-400'}`}
+                                            >
+                                                <option value="">所属产品</option>
+                                                {billingStrategyData.map(r => (
+                                                    <option key={r.id} value={r.product} className="text-gray-900">{r.product}</option>
+                                                ))}
+                                            </select>
+                                            {dateRange('创建时间', strategyCreateStart, setStrategyCreateStart, strategyCreateEnd, setStrategyCreateEnd)}
+                                            {dateRange('更新时间', strategyUpdateStart, setStrategyUpdateStart, strategyUpdateEnd, setStrategyUpdateEnd)}
+                                        </div>
+
+                                        {/* 列表 */}
+                                        <table className="w-full">
+                                            <thead className="bg-gray-50 border-b border-gray-200">
+                                                <tr>
+                                                    <th className="w-[50px] px-2.5 py-3 text-left text-sm font-medium text-gray-900">序号</th>
+                                                    <th className="px-2.5 py-3 text-left text-sm font-medium text-gray-900">所属产品</th>
+                                                    <th className="px-2.5 py-3 text-left text-sm font-medium text-gray-900">计费策略创建时间</th>
+                                                    <th className="px-2.5 py-3 text-left text-sm font-medium text-gray-900">计费策略更新时间</th>
+                                                    <th className="w-[190px] px-2.5 py-3 text-left text-sm font-medium text-gray-900">操作</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {rows.length === 0 ? (
+                                                    <tr>
+                                                        <td colSpan={5} className="py-12 text-center text-sm text-gray-400">暂无数据</td>
+                                                    </tr>
+                                                ) : rows.map((row, idx) => (
+                                                    <tr key={row.id} className="border-b border-gray-100 hover:bg-gray-50 h-[59px]">
+                                                        <td className="px-2.5 text-sm text-gray-700">{(page - 1) * strategyPageSize + idx + 1}</td>
+                                                        <td className="px-2.5 text-sm text-gray-700">{row.product}</td>
+                                                        <td className="px-2.5 text-sm text-gray-700">{row.createTime}</td>
+                                                        <td className="px-2.5 text-sm text-gray-700">{row.updateTime}</td>
+                                                        <td className="px-2.5 text-sm">
+                                                            <button onClick={() => openStrategyDetail(row)} className="text-[#0f73f6] hover:text-blue-700">计费策略管理</button>
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+
+                                        {/* 分页 */}
+                                        <div className="flex items-center justify-end gap-4 px-4 py-4 text-sm text-gray-700">
+                                            <span>共 {total} 条</span>
+                                            <select
+                                                value={strategyPageSize}
+                                                onChange={(e) => { setStrategyPageSize(Number(e.target.value)); resetPage(); }}
+                                                className="h-8 w-[100px] px-3 border border-gray-300 rounded text-sm bg-white focus:outline-none focus:border-[#0f73f6]"
+                                            >
+                                                {[10, 20, 50, 100].map(s => <option key={s} value={s}>{s}条/页</option>)}
+                                            </select>
+                                            <div className="flex items-center gap-1.5">
+                                                <button
+                                                    onClick={() => goPage(page - 1)}
+                                                    disabled={page === 1}
+                                                    className="w-8 h-8 flex items-center justify-center rounded bg-gray-100 text-gray-600 hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed"
+                                                >
+                                                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
+                                                </button>
+                                                {pages.map(p => (
+                                                    <button
+                                                        key={p}
+                                                        onClick={() => goPage(p)}
+                                                        className={`w-8 h-8 flex items-center justify-center rounded text-sm ${p === page ? 'bg-[#0f73f6] text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}
+                                                    >
+                                                        {p}
+                                                    </button>
+                                                ))}
+                                                <button
+                                                    onClick={() => goPage(page + 1)}
+                                                    disabled={page === totalPages}
+                                                    className="w-8 h-8 flex items-center justify-center rounded bg-gray-100 text-gray-600 hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed"
+                                                >
+                                                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
+                                                </button>
+                                            </div>
+                                            <div className="flex items-center gap-2">
+                                                <span>前往</span>
+                                                <input
+                                                    type="number"
+                                                    min={1}
+                                                    max={totalPages}
+                                                    value={strategyJumpPage}
+                                                    onChange={(e) => setStrategyJumpPage(e.target.value)}
+                                                    onKeyDown={(e) => { if (e.key === 'Enter') goPage(Number(strategyJumpPage) || 1); }}
+                                                    onBlur={() => goPage(Number(strategyJumpPage) || 1)}
+                                                    className="w-[46px] h-8 px-1 border border-gray-300 rounded text-center text-sm focus:outline-none focus:border-[#0f73f6]"
+                                                />
+                                                <span>页</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                );
+                            })()}
                         </div>
                     )}
                     
@@ -16948,10 +17167,12 @@ export default function AdminPage() {
                     {/* 经营分析 - 账单核对页面 */}
                     {currentMenu === 'analysis-bill-check' && (() => {
                         const monthKey = billCheckMonthFilter.replace("-", "");
-                        const rows = billCheckRawRows.filter((r) =>
-                            (!billCheckProductFilter || r.productKey === billCheckProductFilter) &&
-                            (!monthKey || r.statMonth === monthKey)
-                        );
+                        const rows: BillCheckViewRow[] = billCheckRawRows
+                            .filter((r) =>
+                                (!billCheckProductFilter || r.productKey === billCheckProductFilter) &&
+                                (!monthKey || r.statMonth === monthKey)
+                            )
+                            .map((r) => ({ ...r, total: calcBillCheckTotal(r) }));
                         const filterChanged = billCheckProductFilter !== "" || billCheckMonthFilter !== billCheckDefaultMonth;
                         const thBase = "px-3 py-2.5 text-[13px] font-medium text-gray-600 whitespace-nowrap border-r border-gray-200";
                         const tdNum = "px-3 py-3 text-sm text-gray-900 text-right whitespace-nowrap border-r border-gray-200";
@@ -16965,7 +17186,7 @@ export default function AdminPage() {
                             <div className="flex-1 bg-gray-50 p-6 overflow-auto">
                                 <div className="mb-4 rounded-lg border border-blue-100 bg-blue-50/60 px-4 py-3">
                                     <p className="text-[13px] leading-[1.9] text-blue-600">
-                                        按产品对比统计月份与对比月份的各项金额（单位：元）。按量计费、资源包购买、资源包抵扣、增减项金额均展示本月、上月及环比；环比 = (本月 - 上月) / 上月，上月为 0 时展示「-」。
+                                        按产品对比统计月份与对比月份的各项金额（单位：元）。按量计费、资源包购买、资源包抵扣、增减项金额、总账单均展示本月、上月及环比；总账单 = 按量计费 + 资源包购买 - 资源包抵扣 + 增减项金额；环比 = (本月 - 上月) / 上月，上月为 0 时展示「-」。
                                     </p>
                                 </div>
                                 {/* 筛选工具栏：产品、账期月份 */}
@@ -17000,7 +17221,7 @@ export default function AdminPage() {
                                 </div>
                                 <div className="overflow-hidden rounded-lg border border-gray-200 bg-white">
                                     <div className="overflow-x-auto">
-                                        <table className="w-full min-w-[2700px] border-collapse">
+                                        <table className="w-full min-w-[3350px] border-collapse">
                                             <thead className="bg-gray-50">
                                                 <tr className="border-b border-gray-200">
                                                     <th rowSpan={2} className={`${thBase} text-left`}>统计月份</th>
@@ -20171,9 +20392,6 @@ export default function AdminPage() {
                                                 className={`px-4 py-3 text-sm font-medium transition-colors relative flex items-center ${billingPageTab === t.key ? 'text-[#006bff]' : 'text-gray-600 hover:text-gray-900'}`}
                                             >
                                                 {t.label}
-                                                {['mainSubProduct', 'supplierConfig'].includes(t.key) && (
-                                                    <span className="ml-1.5 px-1 py-0.5 text-[10px] leading-none rounded bg-orange-500 text-white flex-shrink-0">本期改动</span>
-                                                )}
                                                 {billingPageTab === t.key && (
                                                     <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#006bff]" />
                                                 )}
