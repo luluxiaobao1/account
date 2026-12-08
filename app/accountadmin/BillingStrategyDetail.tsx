@@ -54,7 +54,8 @@ type PriceForm = Record<"officialPrice" | "costPrice" | StrategyDiscountField, s
 };
 // preset：第二步折扣方式的默认选项（折扣配置各模块下添加时预选对应方式）；onAdded：添加成功后的回调
 // editItem：编辑已有计费项时直接打开第二步，确定后更新该计费项
-type Picker = { step: 1 | 2; keyword: string; selected: string[]; prices: Record<string, PriceForm>; preset?: DiscountAssignment; onAdded?: (added: StrategyItem[]) => void; editItem?: StrategyItem };
+// lockSource：从折扣配置的产品折扣 / 分组折扣 / 单独设置折扣模块打开时，第二步折扣方式锁定为对应方式，不可切换
+type Picker = { step: 1 | 2; keyword: string; selected: string[]; prices: Record<string, PriceForm>; preset?: DiscountAssignment; onAdded?: (added: StrategyItem[]) => void; editItem?: StrategyItem; lockSource?: boolean };
 export type OpenAddOptions = { preset?: DiscountAssignment; onAdded?: (added: StrategyItem[]) => void };
 const PRICE_KEYS: ("officialPrice" | "costPrice" | StrategyDiscountField)[] = ["officialPrice", "costPrice", "officialDiscount", "vipDiscount", "svipDiscount", "innerDiscount"];
 const priceInvalid = (pf: PriceForm, key: (typeof PRICE_KEYS)[number]) =>
@@ -226,8 +227,8 @@ const DiscountConfig = ({ items, toast, openAdd, openEdit, onTogglePricing, onRe
     toast: (msg: string) => void;
     // 复用“按量计费项”tab 的两步添加抽屉
     openAdd: (opts?: OpenAddOptions) => void;
-    // 编辑单独设置折扣的计费项：直接打开添加抽屉第二步
-    openEdit: (item: StrategyItem) => void;
+    // 编辑折扣配置模块中的计费项：直接打开添加抽屉第二步；lockSource 为 true 时折扣方式锁定
+    openEdit: (item: StrategyItem, lockSource?: boolean) => void;
     // 切换定价页展示 / 移除计费项：与“按量计费项”列表行为一致
     onTogglePricing: (item: StrategyItem) => void;
     onRemove: (item: StrategyItem) => void;
@@ -373,7 +374,7 @@ const DiscountConfig = ({ items, toast, openAdd, openEdit, onTogglePricing, onRe
     // 操作列：编辑 / 移除（同按量计费项列表）
     const rowActions = (r: (typeof list)[number]) => (
         <>
-            <button onClick={() => openEdit(r.item)} className="text-[#0f73f6] hover:text-blue-700 mr-2">编辑</button>
+            <button onClick={() => openEdit(r.item, true)} className="text-[#0f73f6] hover:text-blue-700 mr-2">编辑</button>
             <button onClick={() => onRemove(r.item)} className="text-[#0f73f6] hover:text-blue-700">移除</button>
         </>
     );
@@ -767,12 +768,13 @@ export default function BillingStrategyDetail({ product, items, onItemsChange, o
     // ===== 添加计费项：第一步选择已创建的计费项，第二步设置价格与折扣 =====
     const addedIds = new Set(items.map(i => i.identifier));
     // 折扣配置中的“添加计费项”复用同一套两步抽屉；preset 为第二步默认选中的折扣方式
-    const openCreate = (opts?: OpenAddOptions) => setPicker({ step: 1, keyword: "", selected: [], prices: {}, preset: opts?.preset, onAdded: opts?.onAdded });
-    // 编辑计费项：直接进入第二步，回填当前价格、折扣与折扣方式
-    const openEditItem = (item: StrategyItem) => {
+    // 折扣配置模块传入 preset 时，第二步折扣方式锁定为该模块对应方式
+    const openCreate = (opts?: OpenAddOptions) => setPicker({ step: 1, keyword: "", selected: [], prices: {}, preset: opts?.preset, onAdded: opts?.onAdded, lockSource: !!opts?.preset });
+    // 编辑计费项：直接进入第二步，回填当前价格、折扣与折扣方式；从折扣配置模块编辑时锁定折扣方式
+    const openEditItem = (item: StrategyItem, lockSource = false) => {
         const a = assign[item.id] ?? getDiscountSource(item);
         setPicker({
-            step: 2, keyword: "", selected: [item.identifier], editItem: item,
+            step: 2, keyword: "", selected: [item.identifier], editItem: item, lockSource,
             prices: {
                 [item.identifier]: {
                     cycle: item.cycle, officialPrice: String(item.officialPrice), costPrice: String(item.costPrice),
@@ -1520,15 +1522,24 @@ export default function BillingStrategyDetail({ product, items, onItemsChange, o
                                             <span className={labelCls}><span className="text-red-500 mr-0.5">*</span>折扣方式：</span>
                                             <div className="flex-1 min-w-0">
                                                 <div className="flex items-center gap-7 h-8 text-sm text-gray-700">
-                                                    {([["product", "遵循产品折扣"], ["group", "遵循分组折扣"], ["single", "单独设置折扣"]] as const).map(([src, label]) => (
-                                                        <label key={src} className="flex items-center gap-2 cursor-pointer">
-                                                            <span className={`w-4 h-4 rounded-full border flex items-center justify-center ${p.discountSource === src ? "border-[#0f73f6]" : "border-gray-400"}`}>
-                                                                {p.discountSource === src && <span className="w-2 h-2 rounded-full bg-[#0f73f6]" />}
-                                                            </span>
-                                                            <input type="radio" name={`discount-source-${id}`} className="hidden" checked={p.discountSource === src} onChange={() => setPrice(id, { discountSource: src })} />
-                                                            {label}
-                                                        </label>
-                                                    ))}
+                                                    {([["product", "遵循产品折扣"], ["group", "遵循分组折扣"], ["single", "单独设置折扣"]] as const).map(([src, label]) => {
+                                                        const checked = p.discountSource === src;
+                                                        // 折扣配置模块下添加/编辑：仅当前模块对应方式可选，其余方式置灰不可切换
+                                                        const disabled = !!picker.lockSource && !checked;
+                                                        return (
+                                                            <label
+                                                                key={src}
+                                                                title={disabled ? "当前模块下仅可使用对应的折扣方式" : undefined}
+                                                                className={`flex items-center gap-2 ${disabled ? "cursor-not-allowed text-gray-400" : picker.lockSource ? "cursor-default" : "cursor-pointer"}`}
+                                                            >
+                                                                <span className={`w-4 h-4 rounded-full border flex items-center justify-center ${checked ? "border-[#0f73f6]" : disabled ? "border-gray-300 bg-gray-100" : "border-gray-400"}`}>
+                                                                    {checked && <span className="w-2 h-2 rounded-full bg-[#0f73f6]" />}
+                                                                </span>
+                                                                <input type="radio" name={`discount-source-${id}`} className="hidden" checked={checked} disabled={disabled} onChange={() => !picker.lockSource && setPrice(id, { discountSource: src })} />
+                                                                {label}
+                                                            </label>
+                                                        );
+                                                    })}
                                                 </div>
                                                 {p.discountSource === "product" && !productDiscount && (
                                                     <div className="mt-1 text-xs text-red-500">当前产品尚未设置产品折扣，请先在「折扣配置」中设置产品折扣，或选择其他折扣方式</div>
@@ -1537,8 +1548,9 @@ export default function BillingStrategyDetail({ product, items, onItemsChange, o
                                                     <div className="mt-2">
                                                         <select
                                                             value={p.discountGroup}
+                                                            disabled={!!picker.lockSource && !!p.discountGroup}
                                                             onChange={(e) => setPrice(id, { discountGroup: e.target.value })}
-                                                            className={`h-8 w-[280px] px-2.5 border border-gray-300 rounded text-sm bg-white focus:outline-none focus:border-[#0f73f6] ${p.discountGroup ? "text-gray-900" : "text-gray-400"}`}
+                                                            className={`h-8 w-[280px] px-2.5 border border-gray-300 rounded text-sm bg-white focus:outline-none focus:border-[#0f73f6] disabled:bg-gray-100 disabled:cursor-not-allowed ${p.discountGroup ? "text-gray-900" : "text-gray-400"}`}
                                                         >
                                                             <option value="">请选择分组</option>
                                                             {groups.map(g => <option key={g.name} value={g.name} className="text-gray-900">{g.name}</option>)}

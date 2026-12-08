@@ -1995,6 +1995,69 @@ const formatBillingCycle = (cycles: MonitorBillingCycle): string => {
     return cycles.map((c) => labelMap[c]).join("、");
 };
 
+// 监控看板 - 出账进度行：产品名称、出账周期、当前出账时间点（每个出账周期各有一个已出账到的时间点）
+interface MonitorProgressRow {
+    id: number;
+    productName: string;
+    billingCycle: MonitorBillingCycle;
+    points: { cycle: "hour" | "day" | "month"; label: string; point: string }[];
+}
+
+// 监控看板 - 出账进度：按「出账」节点状态换算落后周期数
+// 已完成 → 已出到当前账期时间点；进行中 → 落后 1 个周期；未开始 → 落后 2 个周期
+const monitorBillLag = (status?: MonitorNodeStatus): number =>
+    status === "done" ? 0 : status === "running" ? 1 : 2;
+
+// 监控看板 - 出账进度：小时出账已出到的凌晨整点（按落后小时数回退，跨天自动进位）
+const buildHourBillPoint = (date: string, hour: number, backHours: number): string => {
+    const [y, m, d] = date.split("-").map(Number);
+    const t = new Date(y, (m || 1) - 1, d || 1, hour, 0, 0);
+    t.setHours(t.getHours() - backHours);
+    return `${t.getFullYear()}-${pad2(t.getMonth() + 1)}-${pad2(t.getDate())} ${pad2(t.getHours())}:00`;
+};
+
+// 监控看板 - 出账进度：天出账已出到的日期（按落后天数回退，跨月自动进位）
+const buildDayBillPoint = (date: string, backDays: number): string => {
+    const [y, m, d] = date.split("-").map(Number);
+    const t = new Date(y, (m || 1) - 1, d || 1);
+    t.setDate(t.getDate() - backDays);
+    return `${t.getFullYear()}-${pad2(t.getMonth() + 1)}-${pad2(t.getDate())}`;
+};
+
+// 监控看板 - 出账进度：月出账已出到的月份（按落后月数回退，跨年自动进位）
+const buildMonthBillPoint = (month: string, backMonths: number): string => {
+    const [y, m] = month.split("-").map(Number);
+    const t = new Date(y, (m || 1) - 1, 1);
+    t.setMonth(t.getMonth() - backMonths);
+    return `${t.getFullYear()}-${pad2(t.getMonth() + 1)}`;
+};
+
+// 监控看板 - 出账进度行构造：以当前选中账期为基准，按各产品「出账」节点进度回退得出已出账到的时间点
+const buildMonitorProgressRows = (
+    rows: MonitorProductRow[],
+    date: string,
+    hour: number,
+    month: string
+): MonitorProgressRow[] =>
+    rows.map((row) => {
+        const back = monitorBillLag(row.nodes.productBill?.status);
+        return {
+            id: row.id,
+            productName: row.productName,
+            billingCycle: row.billingCycle,
+            points: row.billingCycle.map((cycle) => ({
+                cycle,
+                label: cycle === "hour" ? "小时" : cycle === "day" ? "天" : "月",
+                point:
+                    cycle === "hour"
+                        ? buildHourBillPoint(date, hour, back)
+                        : cycle === "day"
+                            ? buildDayBillPoint(date, back)
+                            : buildMonthBillPoint(month, back),
+            })),
+        };
+    });
+
 const buildMonitorProductRows = (ctx: MonitorPeriodCtx): MonitorProductRow[] => {
     const rows: MonitorProductRow[] = [];
     // mock 成本数据：将 productCost 按约 4:6 拆分为成本聚合与成本生产
@@ -7299,6 +7362,9 @@ export default function AdminPage() {
     const [monitorKeyword, setMonitorKeyword] = useState("");                             // 产品名称关键字（点击搜索后生效）
     const [monitorKeywordInput, setMonitorKeywordInput] = useState("");                   // 产品名称关键字输入框临时值
     const [monitorDetailProduct, setMonitorDetailProduct] = useState<MonitorProductRow | null>(null); // 节点明细抽屉
+    const [monitorTab, setMonitorTab] = useState<"progress" | "detail">("progress");                 // 监控看板 Tab：出账进度 / 出账详情
+    const [monitorProgressKeywordInput, setMonitorProgressKeywordInput] = useState("");             // 出账进度 - 产品名称输入框临时值
+    const [monitorProgressKeyword, setMonitorProgressKeyword] = useState("");                       // 出账进度 - 产品名称筛选（点击搜索后生效）
 
     // 监控看板 - 当前选中账期上下文与展示标签
     const monitorPeriodCtx: MonitorPeriodCtx = useMemo(
@@ -7337,6 +7403,27 @@ export default function AdminPage() {
         () => monitorRows.map((r) => ({ id: r.id, name: r.productName, isMain: r.isMain, parentId: r.parentId })),
         [monitorRows]
     );
+
+    // 监控看板 - 出账进度：以当前真实时间（整点）为基准，与出账详情的账期选择互不干扰
+    const monitorProgressNow = useMemo(() => {
+        const now = new Date();
+        return {
+            date: `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`,
+            hour: now.getHours(),
+            month: `${now.getFullYear()}-${pad2(now.getMonth() + 1)}`,
+        };
+    }, [monitorTab]);
+
+    // 监控看板 - 出账进度：产品列表（仅受产品名称筛选影响，与出账详情的账期类型、列头筛选互不干扰）
+    const monitorProgressRows = useMemo(() => {
+        const rows = buildMonitorProgressRows(monitorRows, monitorProgressNow.date, monitorProgressNow.hour, monitorProgressNow.month);
+        const kw = monitorProgressKeyword.trim().toLowerCase();
+        if (!kw) return rows;
+        return rows.filter((r) => cleanProductName(r.productName).toLowerCase().includes(kw));
+    }, [monitorRows, monitorProgressNow, monitorProgressKeyword]);
+
+    // 监控看板 - 出账进度：当前时间说明（如「2026-11-30 11:00」）
+    const monitorProgressAsOf = `${monitorProgressNow.date} ${pad2(monitorProgressNow.hour)}:00`;
 
     // 监控看板 - 按筛选条件过滤（关键字匹配产品名称；账期类型联动出账周期过滤）
     // 小时：仅小时出账与多出账周期含小时的产品；天：小时/天出账与多出账周期含小时或天的产品；月：全部产品
@@ -11066,6 +11153,7 @@ export default function AdminPage() {
                                     }`}
                                 >
                                     <span>监控看板</span>
+                                    <span className="ml-1.5 px-1 py-0.5 text-[10px] leading-none rounded bg-orange-500 text-white flex-shrink-0">本期改动</span>
                                 </div>
                                 <div
                                     onClick={() => setCurrentMenu('analysis-bill-check')}
@@ -11076,7 +11164,6 @@ export default function AdminPage() {
                                     }`}
                                 >
                                     <span>账单核对</span>
-                                    <span className="ml-1.5 px-1 py-0.5 text-[10px] leading-none rounded bg-orange-500 text-white flex-shrink-0">本期改动</span>
                                 </div>
                             </div>
                         )}
@@ -11171,7 +11258,6 @@ export default function AdminPage() {
                                     }`}
                                 >
                                     <span>地域可用区</span>
-                                    <span className="ml-1.5 px-1 py-0.5 text-[10px] leading-none rounded bg-orange-500 text-white flex-shrink-0">本期改动</span>
                                 </div>
                                 <div
                                     onClick={() => setCurrentMenu('platform-billing')}
@@ -17418,8 +17504,121 @@ export default function AdminPage() {
                     {/* 经营分析 - 监控看板页面 */}
                     {currentMenu === 'analysis-monitor' && (
                         <div className="flex-1 bg-gray-50 p-6 overflow-auto">
-                            {/* 数据口径说明 */}
-                            <div className="mb-4 rounded-lg border border-blue-100 bg-blue-50/60 px-4 py-3">
+                            {/* 二级 Tab：出账进度 / 出账详情 */}
+                            <div className="mb-6 flex items-center gap-1 border-b border-gray-200">
+                                <button
+                                    onClick={() => setMonitorTab("progress")}
+                                    className={`relative px-4 py-3 text-sm font-medium transition-colors ${
+                                        monitorTab === "progress" ? "text-[#006bff]" : "text-gray-600 hover:text-gray-900"
+                                    }`}
+                                >
+                                    出账进度
+                                    {monitorTab === "progress" && (
+                                        <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#006bff]" />
+                                    )}
+                                </button>
+                                <button
+                                    onClick={() => setMonitorTab("detail")}
+                                    className={`relative px-4 py-3 text-sm font-medium transition-colors ${
+                                        monitorTab === "detail" ? "text-[#006bff]" : "text-gray-600 hover:text-gray-900"
+                                    }`}
+                                >
+                                    出账详情
+                                    {monitorTab === "detail" && (
+                                        <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#006bff]" />
+                                    )}
+                                </button>
+                            </div>
+
+                            {/* 出账进度：展示当前时间下每个产品已出账到的时间点 */}
+                            {monitorTab === "progress" && (
+                                <div>
+                                    <div className="mb-4 rounded-lg border border-blue-100 bg-blue-50/60 px-4 py-3">
+                                        <p className="text-[13px] leading-[1.9] text-blue-600">
+                                            出账进度展示当前时间下每个产品「出账」环节已推进到的时间点：小时出账展示已出到的整点，天出账展示已出到的日期，月出账展示已出到的月份；多出账周期的产品按周期分别展示。当前时间基准为 <span className="font-medium">{monitorProgressAsOf}</span>。
+                                        </p>
+                                    </div>
+
+                                    {/* 筛选工具栏：产品名称 */}
+                                    <div className="mb-4 flex flex-wrap items-center gap-3">
+                                        <input
+                                            type="text"
+                                            value={monitorProgressKeywordInput}
+                                            onChange={(e) => setMonitorProgressKeywordInput(e.target.value)}
+                                            onKeyDown={(e) => { if (e.key === "Enter") setMonitorProgressKeyword(monitorProgressKeywordInput); }}
+                                            placeholder="产品名称"
+                                            className="h-9 w-[240px] rounded-lg border border-gray-300 bg-white px-3 text-sm focus:border-blue-500 focus:outline-none"
+                                        />
+                                        <button
+                                            onClick={() => setMonitorProgressKeyword(monitorProgressKeywordInput)}
+                                            className="h-9 rounded-lg bg-blue-600 px-5 text-sm text-white transition-colors hover:bg-blue-700"
+                                        >
+                                            搜索
+                                        </button>
+                                        <button
+                                            onClick={() => {
+                                                setMonitorProgressKeywordInput("");
+                                                setMonitorProgressKeyword("");
+                                            }}
+                                            className="h-9 rounded-lg border border-gray-300 bg-white px-5 text-sm text-gray-700 transition-colors hover:bg-gray-100"
+                                        >
+                                            重置
+                                        </button>
+                                    </div>
+
+                                    {/* 产品列表：仅展示产品名称、出账周期、当前出账时间点 */}
+                                    <div className="overflow-hidden rounded-lg border border-gray-200 bg-white">
+                                        <div className="overflow-x-auto">
+                                            <table className="w-full min-w-[860px]">
+                                                <thead>
+                                                    <tr className="border-b border-gray-200 bg-gray-50">
+                                                        <th className="px-4 py-3 text-left text-sm font-medium text-gray-700" style={{ width: "48%" }}>产品名称</th>
+                                                        <th className="px-4 py-3 text-left text-sm font-medium text-gray-700" style={{ width: "140px" }}>出账周期</th>
+                                                        <th className="px-4 py-3 text-left text-sm font-medium text-gray-700">当前出账时间点</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody className="divide-y divide-gray-200">
+                                                    {monitorProgressRows.map((row) => (
+                                                        <tr key={row.id} className="hover:bg-gray-50">
+                                                            <td className="px-4 py-3 text-sm text-gray-900">
+                                                                <span className="break-all leading-[1.5]" title={cleanProductName(row.productName)}>
+                                                                    {cleanProductName(row.productName)}
+                                                                </span>
+                                                            </td>
+                                                            <td className="px-4 py-3 text-sm text-gray-600">
+                                                                <span className={row.billingCycle.length > 1 ? "text-orange-600" : ""}>
+                                                                    {formatBillingCycle(row.billingCycle)}
+                                                                </span>
+                                                            </td>
+                                                            <td className="px-4 py-3 text-sm text-gray-900">
+                                                                <div className="flex flex-col gap-1">
+                                                                    {row.points.map((p) => (
+                                                                        <span key={p.cycle} className="inline-flex items-center gap-2">
+                                                                            <span className="rounded bg-gray-100 px-1.5 py-0.5 text-[11px] leading-none text-gray-500">{p.label}</span>
+                                                                            <span className="font-mono tabular-nums">{p.point}</span>
+                                                                        </span>
+                                                                    ))}
+                                                                </div>
+                                                            </td>
+                                                        </tr>
+                                                    ))}
+                                                    {monitorProgressRows.length === 0 && (
+                                                        <tr>
+                                                            <td colSpan={3} className="px-4 py-12 text-center text-sm text-gray-400">暂无符合条件的数据</td>
+                                                        </tr>
+                                                    )}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* 出账详情：展示每个节点的出账情况 */}
+                            {monitorTab === "detail" && (
+                                <>
+                                    {/* 数据口径说明 */}
+                                    <div className="mb-4 rounded-lg border border-blue-100 bg-blue-50/60 px-4 py-3">
                                 <p className="text-[13px] leading-[1.9] text-blue-600">
                                     监控看板展示平台各产品在各计费节点的进度，计费节点依次为：<span className="font-medium">计量上报 → 聚合出账 → 结算（抵扣、扣费） → 控制台(客户侧)账单聚合 → 导出账单聚合 → 后台账单(含经营分析收入) → 成本 → 账单核验</span>（控制台(客户侧)账单聚合分别展示「明细」「详情」两条聚合进度；导出账单聚合与后台账单不区分明细/详情，单条进度展示；上述 3 个账单聚合模块均随账期类型联动，选「小时」仅展示小时账单，选「天」仅展示天账单，选「月」仅展示月账单；账单核验按用量、金额、详情链、明细聚合链、月级取整差等字段逐项核验）。无资源包抵扣的产品，结算列中的抵扣环节展示「不涉及」。
                                 </p>
@@ -18074,6 +18273,8 @@ export default function AdminPage() {
                                         </div>
                                     </div>
                                 </div>
+                            )}
+                                </>
                             )}
                         </div>
                     )}
