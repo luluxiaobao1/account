@@ -7,6 +7,7 @@ import {
     setPackageStatusApi,
 } from "@/lib/packages-api";
 import BillingStrategyDetail, { genStrategyItems, type StrategyItem, type StrategyProduct } from "./BillingStrategyDetail";
+import CustomerQuota, { CustomerQuotaSettings, useQuotaData } from "./CustomerQuota";
 
 // 智汇云产品数据
 // portal：部署Portal，值为 Portal 名称（即企业名称，对应「平台配置-企业配置」中已开启独立Portal的企业：360集团 / 公共Portal）
@@ -6707,6 +6708,8 @@ const OverallMarginCell = ({
 );
 
 export default function AdminPage() {
+    const quotaData = useQuotaData();
+    const [quotaProduct, setQuotaProduct] = useState('');
     const [presalesMenuExpanded, setPresalesMenuExpanded] = useState(true); // 售前管理菜单展开状态
     const [adminMenuExpanded, setAdminMenuExpanded] = useState(false); // 管理后台菜单展开状态
     const [productMenuExpanded, setProductMenuExpanded] = useState(true); // 产品管理菜单展开状态
@@ -10933,7 +10936,7 @@ export default function AdminPage() {
                     <div>
                         <div
                             className={`flex items-center justify-between px-3 py-2.5 rounded-md cursor-pointer transition-colors duration-[160ms] ${
-                                ['presales-customer'].includes(currentMenu)
+                                ['presales-customer', 'presales-quota'].includes(currentMenu)
                                     ? 'bg-[#0f73f6] text-white'
                                     : 'text-[#d0d0d0] hover:bg-[#3a3a3a] hover:text-white'
                             }`}
@@ -10962,6 +10965,17 @@ export default function AdminPage() {
                                 >
                                     <span>客户计费配置</span>
                                 </div>
+                                <div
+                                    onClick={() => { setQuotaProduct(''); setCurrentMenu('presales-quota'); }}
+                                    className={`pl-[30px] pr-3 py-2 rounded-md cursor-pointer transition-colors duration-[140ms] text-[13px] flex items-center justify-between ${
+                                        currentMenu === 'presales-quota'
+                                            ? 'bg-[#3d3d3d] text-white'
+                                            : 'text-[#cecece] hover:text-white hover:bg-[#3a3a3a]'
+                                    }`}
+                                >
+                                    <span>客户配额</span>
+                                    <span className="ml-1.5 shrink-0 rounded bg-orange-500 px-1 py-0.5 text-[10px] leading-none text-white">本期改动</span>
+                                </div>
                             </div>
                         )}
                     </div>
@@ -10970,7 +10984,7 @@ export default function AdminPage() {
                     <div>
                         <div
                             className={`flex items-center justify-between px-3 py-2.5 rounded-md cursor-pointer transition-colors duration-[160ms] ${
-                                ['product-define', 'product-addon', 'product-billing', 'product-package', 'product-category', 'product-settings'].includes(currentMenu)
+                                ['product-define', 'product-addon', 'product-billing', 'product-package', 'product-category', 'product-quota', 'product-settings'].includes(currentMenu)
                                     ? 'bg-[#0f73f6] text-white'
                                     : 'text-[#d0d0d0] hover:bg-[#3a3a3a] hover:text-white'
                             }`}
@@ -11039,6 +11053,17 @@ export default function AdminPage() {
                                     }`}
                                 >
                                     <span>产品分类</span>
+                                </div>
+                                <div
+                                    onClick={() => setCurrentMenu('product-quota')}
+                                    className={`pl-[30px] pr-3 py-2 rounded-md cursor-pointer transition-colors duration-[140ms] text-[13px] flex items-center justify-between ${
+                                        currentMenu === 'product-quota'
+                                            ? 'bg-[#3d3d3d] text-white'
+                                            : 'text-[#cecece] hover:text-white hover:bg-[#3a3a3a]'
+                                    }`}
+                                >
+                                    <span>产品配额</span>
+                                    <span className="ml-1.5 shrink-0 rounded bg-orange-500 px-1 py-0.5 text-[10px] leading-none text-white">本期改动</span>
                                 </div>
                             </div>
                         )}
@@ -11153,7 +11178,6 @@ export default function AdminPage() {
                                     }`}
                                 >
                                     <span>监控看板</span>
-                                    <span className="ml-1.5 px-1 py-0.5 text-[10px] leading-none rounded bg-orange-500 text-white flex-shrink-0">本期改动</span>
                                 </div>
                                 <div
                                     onClick={() => setCurrentMenu('analysis-bill-check')}
@@ -11720,6 +11744,27 @@ export default function AdminPage() {
                             )}
                         </div>
                     )}
+
+                    {/* 客户配额页面 */}
+                    {currentMenu === 'presales-quota' && (
+                        <CustomerQuotaSettings
+                            key={quotaProduct}
+                            initialProduct={quotaProduct}
+                            data={quotaData}
+                            enterprises={enterpriseConfigs.filter(config => config.internal && config.tenantId?.trim()).map(config => ({ id: config.tenantId!, name: config.name }))}
+                            tenants={allowMultiEnterprise ? regionExternalTenantOptions : []}
+                        />
+                    )}
+
+                    {/* 产品配额页面 */}
+                    {currentMenu === 'product-quota' && <CustomerQuota title="产品配额" data={quotaData}
+                        tenants={allowMultiEnterprise ? regionExternalTenantOptions : []}
+                        onViewCustomers={identifier => {
+                            setQuotaProduct(identifier);
+                            setPresalesMenuExpanded(true);
+                            setCurrentMenu('presales-quota');
+                            window.scrollTo(0, 0);
+                        }} />}
 
                     {/* 产品定义页面 */}
                     {currentMenu === 'product-define' && (
