@@ -6715,12 +6715,21 @@ function RelatedProducts({ productId, ids, onChange }: {
     onChange: (ids: number[]) => void;
 }) {
     const picker = useRef<HTMLDialogElement>(null);
+    const removalDialog = useRef<HTMLDialogElement>(null);
+    const [removalTarget, setRemovalTarget] = useState<typeof zhihuiProductsData[number] | null>(null);
+    useEffect(() => {
+        if (removalTarget) removalDialog.current?.showModal();
+    }, [removalTarget]);
     const [keyword, setKeyword] = useState('');
     const [selected, setSelected] = useState<number[]>([]);
     const related = zhihuiProductsData.filter(product => ids.includes(product.id));
-    const candidates = zhihuiProductsData.filter(product => product.id !== productId && !ids.includes(product.id));
+    const candidates = zhihuiProductsData.filter(product => {
+        if (product.id === productId || product.linkedProductId === productId) return false;
+        const linked = zhihuiProductsData.find(other => other.id === product.linkedProductId);
+        if (linked && product.portal !== '公共Portal') return false;
+        return product.status === 'online' || linked?.status === 'online';
+    });
     const matches = candidates.filter(product => `${product.name} ${product.identifier}`.toLowerCase().includes(keyword.trim().toLowerCase()));
-    const portalName = (portal: string) => portal === ALL_PORTAL_VALUE ? '内外一套部署' : portal;
     return (
         <section className="text-sm text-gray-700">
             <div className="mb-4 flex items-center justify-between">
@@ -6740,15 +6749,29 @@ function RelatedProducts({ productId, ids, onChange }: {
                         {!related.length && <tr><td colSpan={3} className="h-36 text-center text-gray-400">暂无相关产品</td></tr>}
                         {related.map(product => <tr key={product.id} className="border-t border-gray-100 hover:bg-gray-50">
                             <td>{product.name}</td><td>{product.identifier}</td>
-                            <td><button className="text-[#006bff] hover:underline" onClick={() => {
-                                if (window.confirm(`确认移除相关产品「${product.name}」（${product.identifier}）？此操作仅解除关联，不会删除产品。`)) {
-                                    onChange(ids.filter(id => id !== product.id));
-                                }
-                            }}>移除</button></td>
+                            <td><button className="text-[#006bff] hover:underline" onClick={() => setRemovalTarget(product)}>移除</button></td>
                         </tr>)}
                     </tbody>
                 </table>
             </div>
+            <dialog ref={removalDialog} aria-labelledby="remove-related-title" aria-describedby="remove-related-description"
+                onClose={() => setRemovalTarget(null)} className="m-auto w-[440px] max-w-[94vw] rounded-xl text-sm text-gray-700 shadow-xl backdrop:bg-black/40">
+                <header className="flex items-center justify-between border-b px-6 py-4">
+                    <h3 id="remove-related-title" className="text-base font-semibold text-gray-900">移除相关产品</h3>
+                    <button aria-label="关闭" className="text-xl text-gray-400 hover:text-gray-600" onClick={() => removalDialog.current?.close()}>×</button>
+                </header>
+                <div id="remove-related-description" className="break-words px-6 py-5 leading-6">
+                    确认移除「{removalTarget?.name}」（{removalTarget?.identifier}）吗？
+                    <p className="mt-1 text-gray-500">此操作仅解除关联，不会删除产品。</p>
+                </div>
+                <footer className="flex justify-end gap-3 border-t px-6 py-4">
+                    <button className="rounded-lg border px-4 py-2 hover:bg-gray-50" onClick={() => removalDialog.current?.close()}>取消</button>
+                    <button className="rounded-lg bg-red-600 px-4 py-2 text-white hover:bg-red-700" onClick={() => {
+                        if (removalTarget) onChange(ids.filter(id => id !== removalTarget.id));
+                        removalDialog.current?.close();
+                    }}>确认移除</button>
+                </footer>
+            </dialog>
             <dialog ref={picker} aria-label="添加相关产品" className="m-auto w-[640px] max-w-[94vw] rounded-xl text-sm text-gray-700 shadow-xl backdrop:bg-black/40">
                 <header className="flex items-center justify-between border-b px-6 py-4">
                     <h3 className="text-base font-semibold text-gray-900">添加相关产品</h3>
@@ -6763,17 +6786,20 @@ function RelatedProducts({ productId, ids, onChange }: {
                             <span>产品名称</span>
                             <span>产品标识</span>
                         </div>
-                        {!matches.length && <p className="py-10 text-center text-gray-400">未找到匹配的产品</p>}
-                        {matches.map(product => <label key={product.id} className="grid cursor-pointer grid-cols-[44px_minmax(0,1fr)_180px] items-center border-t border-gray-100 px-4 py-3 hover:bg-blue-50">
-                            <input type="checkbox" checked={selected.includes(product.id)} onChange={() => setSelected(previous => previous.includes(product.id)
+                        {!matches.length && <p className="py-10 text-center text-gray-400">未找到已上线的产品</p>}
+                        {matches.map(product => {
+                            const alreadyAdded = ids.includes(product.id) || (product.linkedProductId !== null && ids.includes(product.linkedProductId));
+                            return <label key={product.id} className={`grid grid-cols-[44px_minmax(0,1fr)_180px] items-center border-t border-gray-100 px-4 py-3 ${alreadyAdded ? 'cursor-not-allowed bg-gray-50 text-gray-400' : 'cursor-pointer hover:bg-blue-50'}`}>
+                            <input type="checkbox" checked={alreadyAdded || selected.includes(product.id)} disabled={alreadyAdded} onChange={() => setSelected(previous => previous.includes(product.id)
                                 ? previous.filter(id => id !== product.id) : [...previous, product.id])} />
                             <span>{product.name}</span>
-                            <span className="text-gray-500">{product.identifier}</span>
-                        </label>)}
+                            <span className={alreadyAdded ? 'text-gray-400' : 'text-gray-500'}>{product.identifier}</span>
+                        </label>;
+                        })}
                     </div>
                 </div>
                 <footer className="flex items-center gap-3 border-t px-6 py-4">
-                    <span className="mr-auto text-gray-500">已选 {selected.length} 个产品</span>
+                    <span className="mr-auto text-gray-500">本次已选 {selected.length} 个产品</span>
                     <button className="rounded-lg border px-4 py-2" onClick={() => picker.current?.close()}>取消</button>
                     <button disabled={!selected.length} className="rounded-lg bg-[#006bff] px-4 py-2 text-white disabled:opacity-50"
                         onClick={() => { onChange([...ids, ...selected]); picker.current?.close(); }}>确定</button>
