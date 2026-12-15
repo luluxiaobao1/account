@@ -6740,7 +6740,11 @@ function RelatedProducts({ productId, ids, onChange }: {
                         {!related.length && <tr><td colSpan={3} className="h-36 text-center text-gray-400">暂无相关产品</td></tr>}
                         {related.map(product => <tr key={product.id} className="border-t border-gray-100 hover:bg-gray-50">
                             <td>{product.name}</td><td>{product.identifier}</td>
-                            <td><button className="text-[#006bff] hover:underline" onClick={() => onChange(ids.filter(id => id !== product.id))}>移除</button></td>
+                            <td><button className="text-[#006bff] hover:underline" onClick={() => {
+                                if (window.confirm(`确认移除相关产品「${product.name}」（${product.identifier}）？此操作仅解除关联，不会删除产品。`)) {
+                                    onChange(ids.filter(id => id !== product.id));
+                                }
+                            }}>移除</button></td>
                         </tr>)}
                     </tbody>
                 </table>
