@@ -6707,6 +6707,78 @@ const OverallMarginCell = ({
     </div>
 );
 
+const ALL_PORTAL_VALUE = '__all__';
+
+function RelatedProducts({ productId, ids, onChange }: {
+    productId: number;
+    ids: number[];
+    onChange: (ids: number[]) => void;
+}) {
+    const picker = useRef<HTMLDialogElement>(null);
+    const [keyword, setKeyword] = useState('');
+    const [selected, setSelected] = useState<number[]>([]);
+    const related = zhihuiProductsData.filter(product => ids.includes(product.id));
+    const candidates = zhihuiProductsData.filter(product => product.id !== productId && !ids.includes(product.id));
+    const matches = candidates.filter(product => `${product.name} ${product.identifier}`.toLowerCase().includes(keyword.trim().toLowerCase()));
+    const portalName = (portal: string) => portal === ALL_PORTAL_VALUE ? '内外一套部署' : portal;
+    return (
+        <section className="text-sm text-gray-700">
+            <div className="mb-4 flex items-center justify-between">
+                <h3 className="text-base font-medium text-gray-900">相关产品（{related.length}）</h3>
+                <button className="rounded-lg bg-[#006bff] px-4 py-2 text-white hover:bg-blue-600 disabled:opacity-50" disabled={!candidates.length}
+                    onClick={() => { setKeyword(''); setSelected([]); picker.current?.showModal(); }}>添加相关产品</button>
+            </div>
+            <div className="mb-4 rounded-lg border border-blue-100 bg-blue-50 px-4 py-3 text-sm text-blue-700">
+                添加相关产品后，该产品的内外 Portal 产品详情页都会展示相关产品列表。
+            </div>
+            <div className="overflow-x-auto rounded-lg border border-gray-200">
+                <table className="w-full min-w-[720px] text-left [&_td]:px-4 [&_td]:py-4">
+                    <thead className="bg-gray-50"><tr>
+                        {['产品名称', '产品标识', '操作'].map(label => <th key={label} className="px-4 py-3 font-medium">{label}</th>)}
+                    </tr></thead>
+                    <tbody>
+                        {!related.length && <tr><td colSpan={3} className="h-36 text-center text-gray-400">暂无相关产品</td></tr>}
+                        {related.map(product => <tr key={product.id} className="border-t border-gray-100 hover:bg-gray-50">
+                            <td>{product.name}</td><td>{product.identifier}</td>
+                            <td><button className="text-[#006bff] hover:underline" onClick={() => onChange(ids.filter(id => id !== product.id))}>移除</button></td>
+                        </tr>)}
+                    </tbody>
+                </table>
+            </div>
+            <dialog ref={picker} aria-label="添加相关产品" className="m-auto w-[640px] max-w-[94vw] rounded-xl text-sm text-gray-700 shadow-xl backdrop:bg-black/40">
+                <header className="flex items-center justify-between border-b px-6 py-4">
+                    <h3 className="text-base font-semibold text-gray-900">添加相关产品</h3>
+                    <button aria-label="关闭" className="text-xl text-gray-400" onClick={() => picker.current?.close()}>×</button>
+                </header>
+                <div className="p-5">
+                    <input type="search" aria-label="搜索产品" placeholder="搜索产品名称或产品标识" value={keyword} onChange={event => setKeyword(event.target.value)}
+                        className="mb-3 w-full rounded-lg border px-3 py-2 focus:border-blue-500 focus:outline-none" />
+                    <div className="max-h-[45vh] overflow-y-auto rounded-lg border">
+                        <div className="grid grid-cols-[44px_minmax(0,1fr)_180px] bg-gray-50 px-4 py-3 text-gray-600">
+                            <span />
+                            <span>产品名称</span>
+                            <span>产品标识</span>
+                        </div>
+                        {!matches.length && <p className="py-10 text-center text-gray-400">未找到匹配的产品</p>}
+                        {matches.map(product => <label key={product.id} className="grid cursor-pointer grid-cols-[44px_minmax(0,1fr)_180px] items-center border-t border-gray-100 px-4 py-3 hover:bg-blue-50">
+                            <input type="checkbox" checked={selected.includes(product.id)} onChange={() => setSelected(previous => previous.includes(product.id)
+                                ? previous.filter(id => id !== product.id) : [...previous, product.id])} />
+                            <span>{product.name}</span>
+                            <span className="text-gray-500">{product.identifier}</span>
+                        </label>)}
+                    </div>
+                </div>
+                <footer className="flex items-center gap-3 border-t px-6 py-4">
+                    <span className="mr-auto text-gray-500">已选 {selected.length} 个产品</span>
+                    <button className="rounded-lg border px-4 py-2" onClick={() => picker.current?.close()}>取消</button>
+                    <button disabled={!selected.length} className="rounded-lg bg-[#006bff] px-4 py-2 text-white disabled:opacity-50"
+                        onClick={() => { onChange([...ids, ...selected]); picker.current?.close(); }}>确定</button>
+                </footer>
+            </dialog>
+        </section>
+    );
+}
+
 export default function AdminPage() {
     const quotaData = useQuotaData();
     const [quotaProduct, setQuotaProduct] = useState('');
@@ -8693,7 +8765,6 @@ export default function AdminPage() {
     // 选项来源：企业配置中已开启独立Portal的企业（Portal名称即企业名称，展示为 企业名称(域名后缀)），外加固定项「内外一套部署」
     // 约束：内部企业的 Portal 仅在「企业配置 - 是否开启内部Portal」开启时才作为选项；
     //       未开启内部独立Portal时，「部署Portal」只有「公共Portal」一个选项，且不提供「内外一套部署」
-    const ALL_PORTAL_VALUE = '__all__';
     const ALL_PORTAL_LABEL = '内外一套部署';
     type ProductPortalOption = {
         value: string;        // 选项值：portal名称 或 ALL_PORTAL_VALUE
@@ -9371,8 +9442,8 @@ export default function AdminPage() {
     const [productPortalFilter, setProductPortalFilter] = useState("all"); // 部署Portal筛选：all / Portal名称 / __all__(内外一套部署)
     const [createProductDialogOpen, setCreateProductDialogOpen] = useState(false);
     const [currentProductSettingsId, setCurrentProductSettingsId] = useState<number | null>(null); // 当前页内产品设置-选中的产品ID
-    // 产品设置页左侧子菜单：产品信息 / 工单管理 / 内网工单管理 / 文档管理 / 产品介绍页 / 菜单配置
-    const [productSettingsNav, setProductSettingsNav] = useState<'info' | 'workorder' | 'intranet' | 'doc' | 'intro' | 'menu'>('info');
+    const [productSettingsNav, setProductSettingsNav] = useState<'info' | 'workorder' | 'intranet' | 'doc' | 'intro' | 'menu' | 'related'>('info');
+    const [relatedProductIds, setRelatedProductIds] = useState<Record<number, number[]>>({});
 
     // ===== 产品设置 - 菜单配置 =====
     // 菜单按 Portal 维度分别配置：internal=内部Portal菜单 / external=外部Portal菜单
@@ -12039,7 +12110,8 @@ export default function AdminPage() {
                             { key: 'intranet', label: '内网工单管理' },
                             { key: 'doc', label: '文档管理' },
                             { key: 'intro', label: '产品介绍页' },
-                            { key: 'menu', label: '菜单配置', badge: true },
+                            { key: 'menu', label: '菜单配置' },
+                            { key: 'related', label: '相关产品', badge: true },
                         ];
                         // 产品分类 -> 所属产线
                         const categoryMain = settingsProduct.category.split('/')[0];
@@ -12101,7 +12173,10 @@ export default function AdminPage() {
 
                                     {/* 右侧内容区 */}
                                     <div className="flex-1 overflow-auto p-6">
-                                    {productSettingsNav === 'menu' ? (
+                                    {productSettingsNav === 'related' ? (
+                                        <RelatedProducts productId={settingsProduct.id} ids={relatedProductIds[settingsProduct.id] ?? []}
+                                            onChange={ids => setRelatedProductIds(previous => ({ ...previous, [settingsProduct.id]: ids }))} />
+                                    ) : productSettingsNav === 'menu' ? (
                                         /* ===== 菜单配置 =====
                                            内外一套部署的产品只有一套菜单，统一配置即可。
                                            内部Portal产品 -> 仅内部Portal菜单；外部Portal产品 -> 仅外部Portal菜单 */
