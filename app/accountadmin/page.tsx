@@ -8793,8 +8793,7 @@ export default function AdminPage() {
 
     // ===== 产品定义 - 「部署Portal」选项 =====
     // 选项来源：企业配置中已开启独立Portal的企业（Portal名称即企业名称，展示为 企业名称(域名后缀)），外加固定项「内外一套部署」
-    // 约束：内部企业的 Portal 仅在「企业配置 - 是否开启内部Portal」开启时才作为选项；
-    //       未开启内部独立Portal时，「部署Portal」只有「公共Portal」一个选项，且不提供「内外一套部署」
+    // 约束：内部企业的 Portal 默认开启；未配置内部企业时，不提供内部Portal及「内外一套部署」选项
     const ALL_PORTAL_LABEL = '内外一套部署';
     type ProductPortalOption = {
         value: string;        // 选项值：portal名称 或 ALL_PORTAL_VALUE
@@ -8812,7 +8811,7 @@ export default function AdminPage() {
         return e.name.trim();
     };
     const productPortalOptions: ProductPortalOption[] = enterpriseConfigs
-        .filter(e => e.enablePortal && e.name.trim() && (!e.internal || e.enableInternalPortal))
+        .filter(e => e.enablePortal && e.name.trim())
         .map(e => ({
             value: e.name.trim(),
             label: getPortalRadioLabel(e),
@@ -8826,16 +8825,16 @@ export default function AdminPage() {
     // 公共Portal（系统内置的企业portal）
     const publicPortalOption = productPortalOptions.find(o => o.builtin);
     // 两个 Portal 的展示名称：用于表单/提示文案中直接展示实际 Portal 名称
-    // 内部Portal名称取企业配置中的内部企业名称（即使未开启内部独立Portal也用于展示范围等文案）
+    // 内部Portal名称取企业配置中的内部企业名称，用于展示范围等文案
     const internalPortalName = enterpriseConfigs.find(e => e.internal)?.name.trim() || '内部Portal';
     const publicPortalName = publicPortalOption ? publicPortalOption.value : '公共Portal';
     const getProductPortalOption = (value: string) => productPortalOptions.find(o => o.value === value);
     // 是否为内部企业的 Portal：直接以企业配置中的 internal 判断，
-    // 这样即使未开启内部独立Portal（该Portal不再是可选项），历史产品的分组与配色仍然正确
+    // 这样未配置内部企业时，历史产品的分组与配色仍然正确
     const isInternalPortalName = (portal: string) =>
         portal !== ALL_PORTAL_VALUE
         && enterpriseConfigs.some(e => e.internal && e.name.trim() === portal);
-    // 是否已开启内部独立Portal（由「平台配置 - 企业配置」中内部企业的 enableInternalPortal 决定）
+    // 内部企业的内部Portal默认开启并隐藏开关
     const hasInternalPortal = !!internalPortalOption;
     // 「部署Portal」可选项：各独立Portal + 固定项「内外一套部署」（仅在开启内部独立Portal时存在）
     const productPortalRadioOptions: { value: string; label: string }[] = [
@@ -8868,6 +8867,8 @@ export default function AdminPage() {
     // 取该产品在另一个 Portal 下关联的产品（内外Portal同一产品互相关联）
     const getLinkedProduct = (product: typeof zhihuiProductsData[0]) =>
         product.linkedProductId ? zhihuiProductsData.find(p => p.id === product.linkedProductId) : undefined;
+    // 可作为公共Portal产品关联对象的内部产品列表
+    const internalPortalProducts = zhihuiProductsData.filter(p => isInternalPortalName(p.portal));
 
     // ===== 产品定义 - 列表按 Portal 分类展示 =====
     // 产品所属的分类分组：internal-内部Portal / external-公共Portal / all-内外一套部署
@@ -8942,11 +8943,7 @@ export default function AdminPage() {
     // 删除确认
     const [enterpriseDeleteTarget, setEnterpriseDeleteTarget] = useState<EnterpriseConfig | null>(null);
 
-    // ===== 企业配置1 专用状态（行式配置项，逐项即时保存） =====
-    // 企业配置1 - 域名输入草稿（公共Portal域名 / 内部Portal域名共用，点击保存后提交）
-    const [portalDomainDrafts, setPortalDomainDrafts] = useState<Record<number, string>>({});
-    // 企业配置1 - 公共Portal域名编辑态：已保存域名后默认只读展示，点击「编辑」才进入可编辑状态
-    const [publicDomainEditing, setPublicDomainEditing] = useState(false);
+    // ===== 企业配置1 专用状态 =====
     // 企业配置1 - 租户搜索选器
     const [config1TenantKeyword, setConfig1TenantKeyword] = useState('');
     const [config1TenantDropdownOpen, setConfig1TenantDropdownOpen] = useState(false);
@@ -8960,19 +8957,28 @@ export default function AdminPage() {
     const [config1ExpandedOrgNodes, setConfig1ExpandedOrgNodes] = useState<string[]>([]);
 
     // ===== 企业配置1 - 内部企业配置：整模块统一编辑 =====
-    // 编辑态下所有字段（租户 / 经营部门 / 内部Portal开关 / 内部Portal域名）写入草稿，点击「保存」一起提交
+    // 编辑态下所有字段（租户 / 经营部门 / 内部Portal域名 / 第二登录）写入草稿，点击「保存」一起提交
     type InternalConfigDraft = {
         tenantId: string;
         tenantName: string;
         bizDeptId: string;
         bizDeptName: string;
         enableOuterSettlement: boolean;
-        enableInternalPortal: boolean;
         internalPortalDomain: string;
         enableSecondLogin: boolean;
     };
     const [internalConfigDraft, setInternalConfigDraft] = useState<InternalConfigDraft | null>(null);
     const [internalConfigError, setInternalConfigError] = useState('');
+
+    // ===== 企业配置1 - 高级配置：整模块统一编辑 =====
+    type AdvancedConfigDraft = {
+        allowMultiEnterprise: boolean;
+        allowCustomerRegister: boolean;
+        publicPortalEnabled: boolean;
+        publicPortalDomain: string;
+    };
+    const [advancedConfigDraft, setAdvancedConfigDraft] = useState<AdvancedConfigDraft | null>(null);
+    const [advancedConfigError, setAdvancedConfigError] = useState('');
 
     // 进入编辑态：以当前实际值初始化草稿
     const handleStartEditInternalConfig = (ent: EnterpriseConfig) => {
@@ -8982,7 +8988,6 @@ export default function AdminPage() {
             bizDeptId: ent.bizDeptId,
             bizDeptName: ent.bizDeptName,
             enableOuterSettlement: ent.enableOuterSettlement,
-            enableInternalPortal: ent.enableInternalPortal,
             internalPortalDomain: ent.internalPortalDomain,
             enableSecondLogin: !!ent.enableSecondLogin,
         });
@@ -9014,8 +9019,8 @@ export default function AdminPage() {
             setInternalConfigError('请选择租户');
             return;
         }
-        if (internalConfigDraft.enableInternalPortal && !internalConfigDraft.internalPortalDomain.trim()) {
-            setInternalConfigError('开启内部Portal后必须配置一个域名');
+        if (!internalConfigDraft.internalPortalDomain.trim()) {
+            setInternalConfigError('内部Portal域名不能为空');
             return;
         }
         const now = formatNow();
@@ -9028,50 +9033,70 @@ export default function AdminPage() {
                 bizDeptName: internalConfigDraft.bizDeptName,
                 // 未选择经营部门时，外部结算开关不生效，统一置为关闭
                 enableOuterSettlement: internalConfigDraft.bizDeptId ? internalConfigDraft.enableOuterSettlement : false,
-                enableInternalPortal: internalConfigDraft.enableInternalPortal,
-                internalPortalDomain: internalConfigDraft.enableInternalPortal ? internalConfigDraft.internalPortalDomain.trim() : '',
-                // 第二登录依附于内部独立Portal：关闭内部Portal时一并关闭
-                enableSecondLogin: internalConfigDraft.enableInternalPortal ? internalConfigDraft.enableSecondLogin : false,
+                enableInternalPortal: true,
+                internalPortalDomain: internalConfigDraft.internalPortalDomain.trim(),
+                enableSecondLogin: internalConfigDraft.enableSecondLogin,
                 updateTime: now,
             }
             : e));
         handleCancelEditInternalConfig();
     };
 
-    // 企业配置1 - 卡片上直接切换内部独立Portal开关（即时保存）
-    const handleToggleInternalPortal = (enterpriseId: number, enabled: boolean) => {
-        const now = formatNow();
-        setEnterpriseConfigs(prev => prev.map(e => e.id === enterpriseId
-            ? { ...e, enableInternalPortal: enabled, internalPortalDomain: enabled ? e.internalPortalDomain : '', enableSecondLogin: enabled ? e.enableSecondLogin : false, updateTime: now }
-            : e));
-        // 关闭时清除草稿
-        if (!enabled) {
-            setPortalDomainDrafts(prev => { const { [enterpriseId]: _, ...rest } = prev; return rest; });
-        }
-    };
-
-    // 企业配置1 - 卡片上更新内部独立Portal域名草稿（本地编辑）
-    const handleUpdatePortalDomainDraft = (enterpriseId: number, domain: string) => {
-        setPortalDomainDrafts(prev => ({ ...prev, [enterpriseId]: domain }));
-    };
-
-    // 企业配置1 - 卡片上保存内部独立Portal域名（域名不得为空）
-    const handleSaveInternalPortalDomain = (enterpriseId: number) => {
-        const domain = portalDomainDrafts[enterpriseId] ?? '';
-        if (!domain.trim()) return;
-        const now = formatNow();
-        setEnterpriseConfigs(prev => prev.map(e => {
-            if (e.id !== enterpriseId) return e;
-            return { ...e, internalPortalDomain: domain.trim(), updateTime: now };
-        }));
-        // 保存后清除草稿，之后 input 显示实际值
-        setPortalDomainDrafts(prev => { const { [enterpriseId]: _, ...rest } = prev; return rest; });
-    };
-
     // 企业配置1 - 行内配置项即时保存（租户 / 经营部门 / 公共Portal域名等）
     const handlePatchEnterpriseConfig = (enterpriseId: number, patch: Partial<EnterpriseConfig>) => {
         const now = formatNow();
         setEnterpriseConfigs(prev => prev.map(e => e.id === enterpriseId ? { ...e, ...patch, updateTime: now } : e));
+    };
+
+    // 进入高级配置编辑态：以当前实际值初始化草稿
+    const handleStartEditAdvancedConfig = () => {
+        const publicEnt = enterpriseConfigs.find(e => !e.internal);
+        setAdvancedConfigDraft({
+            allowMultiEnterprise,
+            allowCustomerRegister,
+            publicPortalEnabled: !!publicEnt?.enablePortal,
+            publicPortalDomain: publicEnt?.portalDomain ?? '',
+        });
+        setAdvancedConfigError('');
+    };
+
+    // 退出高级配置编辑态：丢弃草稿
+    const handleCancelEditAdvancedConfig = () => {
+        setAdvancedConfigDraft(null);
+        setAdvancedConfigError('');
+    };
+
+    // 更新高级配置草稿
+    const handleUpdateAdvancedConfigDraft = (patch: Partial<AdvancedConfigDraft>) => {
+        setAdvancedConfigDraft(prev => (prev ? { ...prev, ...patch } : prev));
+        setAdvancedConfigError('');
+    };
+
+    // 保存整个高级配置（统一校验后一次性提交）
+    const handleSaveAdvancedConfig = () => {
+        if (!advancedConfigDraft) return;
+        const publicEnt = enterpriseConfigs.find(e => !e.internal);
+        const publicPortalDomain = advancedConfigDraft.publicPortalDomain.trim();
+        if (advancedConfigDraft.publicPortalEnabled) {
+            if (!publicEnt) {
+                setAdvancedConfigError('暂无公共Portal配置');
+                return;
+            }
+            if (!publicPortalDomain) {
+                setAdvancedConfigError('公共Portal域名不能为空');
+                return;
+            }
+        }
+        setAllowMultiEnterprise(advancedConfigDraft.allowMultiEnterprise);
+        setAllowCustomerRegister(advancedConfigDraft.allowCustomerRegister);
+        if (publicEnt) {
+            handlePatchEnterpriseConfig(publicEnt.id, {
+                enablePortal: advancedConfigDraft.publicPortalEnabled,
+                // 关闭公共Portal时保留原域名，重新开启后可继续使用
+                ...(advancedConfigDraft.publicPortalEnabled ? { portalDomain: publicPortalDomain } : {}),
+            });
+        }
+        handleCancelEditAdvancedConfig();
     };
 
     // ===== 部门分析 - 基于经营部门的数据聚合 =====
@@ -9174,7 +9199,8 @@ export default function AdminPage() {
         setEnterpriseForm(prev => ({
             ...prev,
             internal,
-            enableInternalPortal: internal ? prev.enableInternalPortal : false,
+            // 内部企业默认开启内部Portal
+            enableInternalPortal: internal,
             tenantId: internal ? prev.tenantId : '',
             tenantName: internal ? prev.tenantName : '',
             bizDeptId: internal ? prev.bizDeptId : '',
@@ -9221,7 +9247,12 @@ export default function AdminPage() {
         setEnterpriseFormError('');
         const now = formatNow();
         setEnterpriseConfigs(prev => prev.map(e => e.id === editingEnterpriseId
-            ? { ...e, ...enterpriseForm, updateTime: now }
+            ? {
+                ...e,
+                ...enterpriseForm,
+                enableInternalPortal: enterpriseForm.internal,
+                updateTime: now,
+            }
             : e));
         setEnterpriseDialogOpen(false);
     };
@@ -10019,7 +10050,7 @@ export default function AdminPage() {
         url: '',            // URL地址
         introUrl: '',       // 介绍页地址
         portal: '',          // 部署Portal：portal名称（对应企业配置）或 ALL_PORTAL_VALUE（内外一套部署，一个产品）
-        linkedPublicProduct: '', // 关联的公共Portal产品标识符，仅选中「内部portal」时必填
+        linkedInternalProduct: '', // 关联的内部Portal产品标识符，仅选中「公共Portal」时必填
         visibility: 'all',  // 展示范围：all / specified / excluded
         visibilityTenants: [] as { id: string; name: string }[], // 展示范围关联的租户列表
         auditType: 'default',     // 产品审核开通：default / manual / auto / none
@@ -10063,6 +10094,9 @@ export default function AdminPage() {
 
     // 用已有产品数据回填创建/编辑表单
     const fillProductForm = (product: typeof zhihuiProductsData[0]) => {
+        const linkedProduct = getLinkedProduct(product);
+        // 公共Portal产品关联的内部产品（内部产品标识以 _in 结尾）
+        const linkedInternalProduct = linkedProduct && isInternalPortalName(linkedProduct.portal) ? linkedProduct : undefined;
         // 公共/外部Portal 下「所有企业可见」不可选，回填时统一降级为「指定企业不可见」
         const rawVisibility = product.visibility === '所有企业可见'
             ? 'all'
@@ -10083,7 +10117,7 @@ export default function AdminPage() {
             visibility,
             auditType: 'auto',
             portal: product.portal,
-            linkedPublicProduct: '',
+            linkedInternalProduct: linkedInternalProduct ? linkedInternalProduct.identifier : '',
             visibilityTenants: visibility === 'all' ? [] : internalPortalTenant,
             docEnabled: true,
             docUrl: product.portal === ALL_PORTAL_VALUE ? '' : 'https://apicloud.360.cn/user/apistore',
@@ -10120,24 +10154,18 @@ export default function AdminPage() {
     // 切换「部署Portal」
     const handleChangeProductPortal = (portal: string) => {
         setNewProduct(prev => {
-            const wasLinked = !!prev.linkedPublicProduct;
-            // 从内部portal（已关联外部产品）切换到外部portal或内外一套部署：清空自动填充的全部数据
-            if (!isInternalPortalSelected(portal) && wasLinked) {
-                return {
-                    ...emptyProductForm,
-                    portal,
-                    linkedPublicProduct: '',
-                    visibility: isSinglePortalSelected(portal) ? 'excluded' : 'all',
-                    visibilityTenants: isSinglePortalSelected(portal) ? internalPortalTenant : [],
-                };
-            }
-            const next = { ...prev, portal, linkedPublicProduct: '' };
+            const wasLinked = !!prev.linkedInternalProduct;
+            // 从公共Portal（已关联内部产品）切换到其他Portal：清空自动填充的全部数据
+            const base = !isPublicPortalSelected(portal) && wasLinked
+                ? { ...emptyProductForm, portal, linkedInternalProduct: '' }
+                : { ...prev, portal, linkedInternalProduct: '' };
+            const next = { ...base };
             if (isInternalPortalSelected(portal)) {
-                // 内部portal(360集团)：锁定「指定企业可见」+ 内部portal关联租户；无需关联外部portal产品
+                // 内部portal(360集团)：锁定「指定企业可见」+ 内部portal关联租户
                 next.visibility = 'specified';
                 next.visibilityTenants = internalPortalTenant;
             } else if (isSinglePortalSelected(portal)) {
-                // 外部/其他portal：默认「指定企业不可见」+ 内部portal关联租户，可修改
+                // 公共/外部portal：默认「指定企业不可见」+ 内部portal关联租户，可修改
                 next.visibility = 'excluded';
                 next.visibilityTenants = internalPortalTenant;
             } else {
@@ -10149,9 +10177,9 @@ export default function AdminPage() {
         });
     };
 
-    // 选中内部portal并关联公共Portal产品后：自动同步基础配置、推广配置、管理端配置
-    const handleLinkPublicProduct = (identifier: string) => {
-        const src = zhihuiProductsData.find(p => p.identifier === identifier);
+    // 选中公共Portal并关联内部产品后：自动同步基础配置、推广配置、管理端配置
+    const handleLinkInternalProduct = (identifier: string) => {
+        const src = internalPortalProducts.find(p => p.identifier === identifier);
         // 根据产品分类映射所属产线
         const mapProductLine = (category: string): string => {
             if (category.includes('存储')) return '云存储';
@@ -10162,27 +10190,29 @@ export default function AdminPage() {
             return '其他';
         };
         setNewProduct(prev => {
-            if (!src) return { ...prev, linkedPublicProduct: '' };
+            if (!src) return { ...prev, linkedInternalProduct: '' };
             const srcCategoryPath = src.category.replace('/', ' / ');
+            // 公共Portal产品沿用原始标识，内部Portal产品标识统一去除 _in 后缀
+            const publicIdentifier = src.identifier.replace(/_in$/, '');
             return {
                 ...prev,
-                linkedPublicProduct: identifier,
+                linkedInternalProduct: identifier,
                 // ===== 基础配置 =====
                 name: src.name,
-                shortName: src.identifier,
+                shortName: publicIdentifier,
                 categories: [srcCategoryPath],
                 productLine: mapProductLine(src.category),
                 description: `${src.name}相关能力，提供稳定可靠的云服务`,
-                url: `/${src.identifier}`,
-                introUrl: `/intro/${src.identifier}`,
-                // 关联外部portal产品后，产品标识符自动填充且锁定不可修改
-                identifier: src.identifier,
+                url: `/${publicIdentifier}`,
+                introUrl: `/intro/${publicIdentifier}`,
+                // 关联内部产品后，产品标识符自动填充且锁定不可修改
+                identifier: publicIdentifier,
                 // ===== 文档配置 =====
                 docEnabled: true,
                 docType: 'apicloud',
                 docUrl: 'https://apicloud.360.cn/user/apistore',
                 apiDocEnabled: true,
-                apiDocUrl: `https://apicloud.360.cn/api/${src.identifier}`,
+                apiDocUrl: `https://apicloud.360.cn/api/${publicIdentifier}`,
                 // ===== 推广配置 =====
                 hotOfficial: true,
                 hotConsole: true,
@@ -11980,7 +12010,10 @@ export default function AdminPage() {
                                                             // 关联产品：仅「内部Portal」产品展示其关联的外部Portal产品；
                                                             // 外部Portal产品不再展示关联的内部Portal产品，仅保留外部Portal标识
                                                             const isInner = group.key === 'internal';
-                                                            const linked = isInner ? getLinkedProduct(product) : undefined;
+                                                            const linkedProduct = getLinkedProduct(product);
+                                                            const linked = isInner ? linkedProduct : undefined;
+                                                            // 公共Portal产品关联的内部产品（用于编辑表单回填）
+                                                            const linkedInternalProduct = linkedProduct && isInternalPortalName(linkedProduct.portal) ? linkedProduct : undefined;
                                                             // 统一产品标识：内部Portal产品关联外部产品时，使用外部产品的标识（去除_in后缀）
                                                             const displayIdentifier = linked ? linked.identifier : product.identifier;
                                                             // 展示范围回填：与「部署Portal」联动，不合法的取值降级（公共/外部Portal不可选「所有企业可见」）
@@ -12010,7 +12043,7 @@ export default function AdminPage() {
                                                                         visibility: cardVisibility,
                                                                         auditType: 'auto',
                                                                         portal: product.portal,
-                                                                        linkedPublicProduct: linked ? linked.identifier : '',
+                                                                        linkedInternalProduct: linkedInternalProduct ? linkedInternalProduct.identifier : '',
                                                                         visibilityTenants: cardVisibility === 'all' ? [] : internalPortalTenant,
                                                                         docEnabled: true,
                                                                         docUrl: product.portal === ALL_PORTAL_VALUE ? '' : 'https://apicloud.360.cn/user/apistore',
@@ -12132,7 +12165,9 @@ export default function AdminPage() {
                             );
                         }
                         const linkedProduct = settingsProduct.linkedProductId ? zhihuiProductsData.find(p => p.id === settingsProduct.linkedProductId) : undefined;
-                        const displayIdentifier = linkedProduct ? linkedProduct.identifier : settingsProduct.identifier;
+                        const displayIdentifier = isInternalPortalName(settingsProduct.portal) && linkedProduct
+                            ? linkedProduct.identifier
+                            : settingsProduct.identifier;
                         // 左侧子菜单项（badge=true 的项在本期有改动）
                         const settingsNavItems: { key: typeof productSettingsNav; label: string; badge?: boolean }[] = [
                             { key: 'info', label: '产品信息' },
@@ -12707,33 +12742,31 @@ export default function AdminPage() {
                                                     </label>
                                                 ))}
                                             </div>
-                                            {/* 未开启内部独立Portal时，部署Portal 仅有「公共Portal」一个选项 */}
+                                            {/* 未配置内部企业时，部署Portal 不提供内部Portal选项 */}
                                             {!hasInternalPortal && (
                                                 <p className="mt-1.5 text-xs text-gray-400">
-                                                    当前未开启内部独立Portal，部署Portal 仅有「{publicPortalName}」一个选项；如需内部独立部署，请先在「平台配置 - 企业配置」中开启内部Portal。
+                                                    当前未配置内部企业，部署Portal 不提供内部Portal选项；如需内部独立部署，请先在「平台配置 - 企业配置」中配置内部企业。
                                                 </p>
                                             )}
-                                            {isInternalPortalSelected(newProduct.portal) && (
+                                            {isPublicPortalSelected(newProduct.portal) && (
                                                 <div className="mt-4 pt-4 border-t border-blue-200">
                                                     <label className="block text-sm font-medium text-gray-700 mb-1.5">
-                                                        关联外部Portal产品 <span className="text-red-500">*</span>
+                                                        关联内部产品 <span className="text-red-500">*</span>
                                                     </label>
                                                     <select
-                                                        value={newProduct.linkedPublicProduct}
-                                                        onChange={(e) => handleLinkPublicProduct(e.target.value)}
+                                                        value={newProduct.linkedInternalProduct}
+                                                        onChange={(e) => handleLinkInternalProduct(e.target.value)}
                                                         className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:border-blue-500 bg-white"
                                                     >
-                                                        <option value="">请选择关联的外部产品</option>
-                                                        {zhihuiProductsData
-                                                            .filter(p => p.portal === publicPortalName)
-                                                            .map(p => (
-                                                                <option key={p.identifier} value={p.identifier}>
-                                                                    {p.name}（{p.identifier}）
-                                                                </option>
-                                                            ))}
+                                                        <option value="">请选择关联的内部产品</option>
+                                                        {internalPortalProducts.map(p => (
+                                                            <option key={p.identifier} value={p.identifier}>
+                                                                {p.name}（{p.identifier}）
+                                                            </option>
+                                                        ))}
                                                     </select>
                                                     <p className="mt-1 text-xs text-gray-400">
-                                                        选择关联的外部Portal产品后，将自动同步该产品的基础配置、推广配置和管理端配置
+                                                        选择关联的内部产品后，将自动同步该产品的基础配置、推广配置和管理端配置
                                                     </p>
                                                 </div>
                                             )}
@@ -19144,7 +19177,7 @@ export default function AdminPage() {
                         </div>
                     )}
 
-                    {/* 平台配置 - 企业配置1页面：一行一行的配置项（公共Portal / 内部企业配置 / 高级配置） */}
+                    {/* 平台配置 - 企业配置1页面：一行一行的配置项（内部企业配置 / 高级配置） */}
                     {currentMenu === 'platform-enterprise-1' && (() => {
                         // 内部企业（全局唯一）与公共Portal企业（系统内置）
                         const internalEnt = enterpriseConfigs.find(e => e.internal) || null;
@@ -19152,26 +19185,11 @@ export default function AdminPage() {
                         // 行式配置项通用样式
                         const rowCls = 'flex items-start gap-4 px-5 py-4 border-b border-gray-100 last:border-b-0';
                         // 同一模块内的相邻配置项（如「选择经营部门」+「是否开启外部结算」、
-                        // 「是否开启内部Portal」+「内部Portal域名」）之间不展示分隔线
+                        // 「是否开启公共Portal」+「公共Portal域名」）之间不展示分隔线
                         const rowClsJoined = 'flex items-start gap-4 px-5 py-4';
                         const labelCls = 'w-44 flex-shrink-0 pt-2 text-sm text-gray-600';
                         const inputCls = 'w-full px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-700 focus:outline-none focus:border-blue-500';
                         const selectBtnCls = 'flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-sm focus:outline-none';
-                        // 域名草稿：未编辑时取实际值
-                        const publicDomainDraft = publicEnt ? (portalDomainDrafts[publicEnt.id] ?? publicEnt.portalDomain) : '';
-                        const innerDomainDraft = internalEnt ? (portalDomainDrafts[internalEnt.id] ?? internalEnt.internalPortalDomain) : '';
-                        const publicDomainDirty = !!publicEnt && publicDomainDraft !== publicEnt.portalDomain;
-                        const innerDomainDirty = !!internalEnt && innerDomainDraft !== internalEnt.internalPortalDomain;
-                        // 保存域名（为空不可保存）
-                        const savePublicDomain = () => {
-                            if (!publicEnt || !publicDomainDraft.trim()) return;
-                            handlePatchEnterpriseConfig(publicEnt.id, { portalDomain: publicDomainDraft.trim() });
-                            setPortalDomainDrafts(prev => { const { [publicEnt.id]: _, ...rest } = prev; return rest; });
-                            setPublicDomainEditing(false);
-                        };
-                        const resetDraft = (id: number) => setPortalDomainDrafts(prev => { const { [id]: _, ...rest } = prev; return rest; });
-                        // 公共Portal域名：已保存域名且未点击「编辑」时，只读展示
-                        const publicDomainReadonly = !!publicEnt && !!publicEnt.portalDomain.trim() && !publicDomainEditing;
                         // 内部企业配置：整模块统一编辑，编辑态下所有字段取草稿值，只读态取实际值
                         const internalEditing = !!internalConfigDraft;
                         const internalView = internalConfigDraft ?? {
@@ -19180,10 +19198,18 @@ export default function AdminPage() {
                             bizDeptId: internalEnt?.bizDeptId ?? '',
                             bizDeptName: internalEnt?.bizDeptName ?? '',
                             enableOuterSettlement: internalEnt?.enableOuterSettlement ?? false,
-                            enableInternalPortal: internalEnt?.enableInternalPortal ?? false,
                             internalPortalDomain: internalEnt?.internalPortalDomain ?? '',
                             enableSecondLogin: !!internalEnt?.enableSecondLogin,
                         };
+                        // 高级配置：整模块统一编辑，编辑态下所有字段取草稿值，只读态取实际值
+                        const advancedEditing = !!advancedConfigDraft;
+                        const advancedView = advancedConfigDraft ?? {
+                            allowMultiEnterprise,
+                            allowCustomerRegister,
+                            publicPortalEnabled: !!publicEnt?.enablePortal,
+                            publicPortalDomain: publicEnt?.portalDomain ?? '',
+                        };
+                        const publicPortalEnabled = advancedView.publicPortalEnabled;
 
                         return (
                             <div className="flex-1 bg-gray-50 overflow-auto">
@@ -19193,91 +19219,6 @@ export default function AdminPage() {
                                 </div>
 
                                 <div className="p-6 space-y-6">
-                                    {/* ===== 1. 公共Portal：可配置域名 ===== */}
-                                    <section className="bg-white rounded-lg border border-gray-200">
-                                        <div className="px-5 py-3 border-b border-gray-200 flex items-center gap-2">
-                                            <span className="text-sm font-semibold text-gray-900">公共Portal</span>
-                                            <span className="px-1.5 py-0.5 text-[10px] leading-none rounded bg-gray-100 text-gray-500">系统内置</span>
-                                            {publicEnt && (
-                                                <span className="ml-auto text-xs text-gray-400">更新时间：{publicEnt.updateTime}</span>
-                                            )}
-                                        </div>
-                                        <div>
-                                            {/* Portal域名 */}
-                                            <div className={rowCls}>
-                                                <div className={labelCls}>
-                                                    <span className="text-red-500 mr-0.5">*</span>Portal域名
-                                                </div>
-                                                <div className="flex-1 min-w-0">
-                                                    {publicEnt ? (
-                                                        publicDomainReadonly ? (
-                                                            /* 已保存域名：只读展示，点击「编辑」后才可修改 */
-                                                            <>
-                                                                <div className="flex items-center gap-3 pt-1.5">
-                                                                    <span className="font-mono text-sm text-gray-700">{publicEnt.portalDomain}</span>
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() => {
-                                                                            setPortalDomainDrafts(prev => ({ ...prev, [publicEnt.id]: publicEnt.portalDomain }));
-                                                                            setPublicDomainEditing(true);
-                                                                        }}
-                                                                        className="inline-flex items-center gap-1 text-sm text-[#006bff] hover:text-blue-600"
-                                                                    >
-                                                                        <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                                                                        </svg>
-                                                                        编辑
-                                                                    </button>
-                                                                </div>
-                                                                <p className="mt-1.5 text-xs text-gray-400">公共Portal面向全部外部客户，域名修改后立即生效。</p>
-                                                            </>
-                                                        ) : (
-                                                            <>
-                                                                <div className="flex items-center gap-2">
-                                                                    <div className="max-w-md flex-1">
-                                                                        <input
-                                                                            type="text"
-                                                                            value={publicDomainDraft}
-                                                                            onChange={(e) => setPortalDomainDrafts(prev => ({ ...prev, [publicEnt.id]: e.target.value }))}
-                                                                            placeholder="请输入公共Portal域名，如：zyun.360.cn"
-                                                                            className={inputCls}
-                                                                        />
-                                                                    </div>
-                                                                    <button
-                                                                        type="button"
-                                                                        disabled={!publicDomainDirty || !publicDomainDraft.trim()}
-                                                                        onClick={savePublicDomain}
-                                                                        className={`px-3 py-2 text-sm rounded-lg transition-colors flex-shrink-0 ${publicDomainDirty && publicDomainDraft.trim() ? 'bg-[#006bff] text-white hover:bg-blue-600' : 'bg-gray-100 text-gray-400 cursor-not-allowed'}`}
-                                                                    >
-                                                                        保存
-                                                                    </button>
-                                                                    {(publicDomainDirty || publicDomainEditing) && (
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={() => { resetDraft(publicEnt.id); setPublicDomainEditing(false); }}
-                                                                            className="px-3 py-2 border border-gray-300 text-gray-600 text-sm rounded-lg hover:bg-gray-50 transition-colors flex-shrink-0"
-                                                                        >
-                                                                            取消
-                                                                        </button>
-                                                                    )}
-                                                                </div>
-                                                                {publicDomainDraft.trim() ? (
-                                                                    <p className="mt-1.5 text-xs text-gray-400">公共Portal面向全部外部客户，域名修改后立即生效。</p>
-                                                                ) : (
-                                                                    <p className="mt-1.5 text-xs text-red-500">公共Portal域名不能为空。</p>
-                                                                )}
-                                                            </>
-                                                        )
-                                                    ) : (
-                                                        <p className="pt-2 text-sm text-gray-400">暂无公共Portal配置</p>
-                                                    )}
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </section>
-
-
-
                                     {/* ===== 2. 内部企业配置：租户 / 经营部门 / 内部Portal（整模块统一编辑） ===== */}
                                     <section className="bg-white rounded-lg border border-gray-200">
                                         <div className="px-5 py-3 border-b border-gray-200 flex items-center gap-2">
@@ -19519,94 +19460,67 @@ export default function AdminPage() {
                                                     </div>
                                                 )}
 
-                                                {/* 是否开启内部Portal + 内部Portal域名：同一模块整体展示，中间无分隔线 */}
-                                                <div className={internalView.enableInternalPortal ? rowClsJoined : rowCls}>
-                                                    <div className={labelCls}>是否开启内部Portal</div>
+                                                {/* 内部Portal默认开启且隐藏开关，仅保留域名配置 */}
+                                                <div className={rowCls}>
+                                                    <div className={labelCls}>
+                                                        <span className="text-red-500 mr-0.5">*</span>内部Portal域名
+                                                    </div>
+                                                    <div className="flex-1 min-w-0">
+                                                        {internalEditing ? (
+                                                            <div className="max-w-md">
+                                                                <input
+                                                                    type="text"
+                                                                    value={internalView.internalPortalDomain}
+                                                                    onChange={(e) => handleUpdateInternalConfigDraft({ internalPortalDomain: e.target.value })}
+                                                                    placeholder="请输入域名，如：internal.zyun.qihoo.net"
+                                                                    className={`w-full px-3 py-2 border rounded-lg text-sm text-gray-700 focus:outline-none focus:border-blue-500 ${internalView.internalPortalDomain.trim() ? 'border-gray-300' : 'border-red-300'}`}
+                                                                />
+                                                            </div>
+                                                        ) : (
+                                                            <div className="pt-1.5 font-mono text-sm text-gray-700">
+                                                                {internalView.internalPortalDomain || <span className="font-sans text-gray-400">未配置</span>}
+                                                            </div>
+                                                        )}
+                                                        {internalEditing && !internalView.internalPortalDomain.trim() ? (
+                                                            <p className="mt-1.5 text-xs text-red-500">内部Portal域名不能为空。</p>
+                                                        ) : (
+                                                            <p className="mt-1.5 text-xs text-gray-400">内部企业默认拥有独立访问入口，该域名为内部企业员工的访问入口，与公共Portal域名相互独立。</p>
+                                                        )}
+                                                    </div>
+                                                </div>
+
+                                                {/* 是否开启第二登录：位于内部Portal域名下方，开启后支持「手机号 + 密码 + 验证码」登录 */}
+                                                <div className={rowCls}>
+                                                    <div className={labelCls}>是否开启第二登录</div>
                                                     <div className="flex-1 min-w-0">
                                                         <div className="flex items-center gap-3 pt-1">
                                                             <button
                                                                 type="button"
                                                                 disabled={!internalEditing}
-                                                                onClick={() => handleUpdateInternalConfigDraft({ enableInternalPortal: !internalView.enableInternalPortal })}
-                                                                className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${internalView.enableInternalPortal ? 'bg-[#006bff]' : 'bg-gray-300'} ${internalEditing ? '' : 'opacity-60 cursor-not-allowed'}`}
+                                                                onClick={() => handleUpdateInternalConfigDraft({ enableSecondLogin: !internalView.enableSecondLogin })}
+                                                                className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${internalView.enableSecondLogin ? 'bg-[#006bff]' : 'bg-gray-300'} ${internalEditing ? '' : 'opacity-60 cursor-not-allowed'}`}
                                                             >
-                                                                <span className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform shadow-sm ${internalView.enableInternalPortal ? 'translate-x-[1.125rem]' : 'translate-x-[0.125rem]'}`} />
+                                                                <span className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform shadow-sm ${internalView.enableSecondLogin ? 'translate-x-[1.125rem]' : 'translate-x-[0.125rem]'}`} />
                                                             </button>
-                                                            <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs ${internalView.enableInternalPortal ? 'bg-green-50 text-green-600' : 'bg-gray-100 text-gray-600'}`}>
-                                                                {internalView.enableInternalPortal ? '已开启' : '未开启'}
+                                                            <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs ${internalView.enableSecondLogin ? 'bg-green-50 text-green-600' : 'bg-gray-100 text-gray-600'}`}>
+                                                                {internalView.enableSecondLogin ? '已开启' : '未开启'}
                                                             </span>
                                                         </div>
+                                                        {internalView.enableSecondLogin && (
+                                                            <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+                                                                <span className="text-gray-500">登录方式：</span>
+                                                                <span className="px-2 py-0.5 rounded bg-blue-50 text-[#006bff] border border-blue-100">手机号</span>
+                                                                <span className="text-gray-400">+</span>
+                                                                <span className="px-2 py-0.5 rounded bg-blue-50 text-[#006bff] border border-blue-100">密码</span>
+                                                                <span className="text-gray-400">+</span>
+                                                                <span className="px-2 py-0.5 rounded bg-blue-50 text-[#006bff] border border-blue-100">验证码</span>
+                                                            </div>
+                                                        )}
                                                         <p className="mt-1.5 text-xs text-gray-400">
-                                                            开启后内部企业拥有独立访问入口，必须配置一个内部Portal域名；本开关与「高级配置」中的「是否允许多企业」相互独立，不受其限制。
+                                                            开启后，内部Portal登录页在原有登录方式之外，增加第二登录方式：使用「手机号 + 密码 + 验证码」登录。
                                                         </p>
                                                     </div>
                                                 </div>
-
-                                                {/* 内部Portal域名：开启后必填，与上方开关同属一个模块 */}
-                                                {internalView.enableInternalPortal && (
-                                                    <div className={rowClsJoined}>
-                                                        <div className={labelCls}>
-                                                            <span className="text-red-500 mr-0.5">*</span>内部Portal域名
-                                                        </div>
-                                                        <div className="flex-1 min-w-0">
-                                                            {internalEditing ? (
-                                                                <div className="max-w-md">
-                                                                    <input
-                                                                        type="text"
-                                                                        value={internalView.internalPortalDomain}
-                                                                        onChange={(e) => handleUpdateInternalConfigDraft({ internalPortalDomain: e.target.value })}
-                                                                        placeholder="请输入域名，如：internal.zyun.qihoo.net"
-                                                                        className={`w-full px-3 py-2 border rounded-lg text-sm text-gray-700 focus:outline-none focus:border-blue-500 ${internalView.internalPortalDomain.trim() ? 'border-gray-300' : 'border-red-300'}`}
-                                                                    />
-                                                                </div>
-                                                            ) : (
-                                                                <div className="pt-1.5 font-mono text-sm text-gray-700">
-                                                                    {internalView.internalPortalDomain || <span className="font-sans text-gray-400">未配置</span>}
-                                                                </div>
-                                                            )}
-                                                            {internalEditing && !internalView.internalPortalDomain.trim() ? (
-                                                                <p className="mt-1.5 text-xs text-red-500">开启内部Portal后必须配置一个域名。</p>
-                                                            ) : (
-                                                                <p className="mt-1.5 text-xs text-gray-400">该域名为内部企业员工的访问入口，与公共Portal域名相互独立。</p>
-                                                            )}
-                                                        </div>
-                                                    </div>
-                                                )}
-
-                                                {/* 是否开启第二登录：位于内部Portal域名下方，仅开启内部Portal后展示；开启后支持「手机号 + 密码 + 验证码」登录 */}
-                                                {internalView.enableInternalPortal && (
-                                                    <div className={rowCls}>
-                                                        <div className={labelCls}>是否开启第二登录</div>
-                                                        <div className="flex-1 min-w-0">
-                                                            <div className="flex items-center gap-3 pt-1">
-                                                                <button
-                                                                    type="button"
-                                                                    disabled={!internalEditing}
-                                                                    onClick={() => handleUpdateInternalConfigDraft({ enableSecondLogin: !internalView.enableSecondLogin })}
-                                                                    className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${internalView.enableSecondLogin ? 'bg-[#006bff]' : 'bg-gray-300'} ${internalEditing ? '' : 'opacity-60 cursor-not-allowed'}`}
-                                                                >
-                                                                    <span className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform shadow-sm ${internalView.enableSecondLogin ? 'translate-x-[1.125rem]' : 'translate-x-[0.125rem]'}`} />
-                                                                </button>
-                                                                <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs ${internalView.enableSecondLogin ? 'bg-green-50 text-green-600' : 'bg-gray-100 text-gray-600'}`}>
-                                                                    {internalView.enableSecondLogin ? '已开启' : '未开启'}
-                                                                </span>
-                                                            </div>
-                                                            {internalView.enableSecondLogin && (
-                                                                <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
-                                                                    <span className="text-gray-500">登录方式：</span>
-                                                                    <span className="px-2 py-0.5 rounded bg-blue-50 text-[#006bff] border border-blue-100">手机号</span>
-                                                                    <span className="text-gray-400">+</span>
-                                                                    <span className="px-2 py-0.5 rounded bg-blue-50 text-[#006bff] border border-blue-100">密码</span>
-                                                                    <span className="text-gray-400">+</span>
-                                                                    <span className="px-2 py-0.5 rounded bg-blue-50 text-[#006bff] border border-blue-100">验证码</span>
-                                                                </div>
-                                                            )}
-                                                            <p className="mt-1.5 text-xs text-gray-400">
-                                                                开启后，内部Portal登录页在原有登录方式之外，增加第二登录方式：使用「手机号 + 密码 + 验证码」登录；关闭内部Portal时该配置一并关闭。
-                                                            </p>
-                                                        </div>
-                                                    </div>
-                                                )}
 
                                                 {/* 保存 / 取消 已统一移至模块右上角（与「编辑」同一位置） */}
                                             </div>
@@ -19615,10 +19529,44 @@ export default function AdminPage() {
                                         )}
                                     </section>
 
-                                    {/* ===== 3. 高级配置：是否允许多企业 / 是否允许注册 ===== */}
+                                    {/* ===== 3. 高级配置：是否允许多企业 / 公共Portal / 是否允许注册 ===== */}
                                     <section className="bg-white rounded-lg border border-gray-200">
-                                        <div className="px-5 py-3 border-b border-gray-200">
+                                        <div className="px-5 py-3 border-b border-gray-200 flex items-center gap-2">
                                             <span className="text-sm font-semibold text-gray-900">高级配置</span>
+                                            <div className="ml-auto flex items-center gap-3">
+                                                {!advancedEditing ? (
+                                                    <button
+                                                        type="button"
+                                                        onClick={handleStartEditAdvancedConfig}
+                                                        className="inline-flex items-center gap-1 px-2.5 py-1 text-sm text-[#006bff] border border-[#006bff] rounded-lg hover:bg-blue-50 transition-colors"
+                                                    >
+                                                        <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                                                        </svg>
+                                                        编辑
+                                                    </button>
+                                                ) : (
+                                                    <div className="flex items-center gap-2">
+                                                        {advancedConfigError && (
+                                                            <span className="text-xs text-red-500">{advancedConfigError}</span>
+                                                        )}
+                                                        <button
+                                                            type="button"
+                                                            onClick={handleSaveAdvancedConfig}
+                                                            className="px-3 py-1 text-sm rounded-lg bg-[#006bff] text-white hover:bg-blue-600 transition-colors"
+                                                        >
+                                                            保存
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={handleCancelEditAdvancedConfig}
+                                                            className="px-3 py-1 border border-gray-300 text-gray-600 text-sm rounded-lg hover:bg-gray-50 transition-colors"
+                                                        >
+                                                            取消
+                                                        </button>
+                                                    </div>
+                                                )}
+                                            </div>
                                         </div>
                                         <div>
                                             <div className={rowCls}>
@@ -19627,21 +19575,77 @@ export default function AdminPage() {
                                                     <div className="flex items-center gap-3 pt-1">
                                                         <button
                                                             type="button"
-                                                            onClick={() => {
-                                                                // 与「是否开启内部Portal」不联动：内部独立Portal的开关由内部企业配置自行控制
-                                                                setAllowMultiEnterprise(v => !v);
-                                                            }}
-                                                            className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${allowMultiEnterprise ? 'bg-[#006bff]' : 'bg-gray-300'}`}
+                                                            disabled={!advancedEditing}
+                                                            onClick={() => handleUpdateAdvancedConfigDraft({ allowMultiEnterprise: !advancedView.allowMultiEnterprise })}
+                                                            className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${advancedView.allowMultiEnterprise ? 'bg-[#006bff]' : 'bg-gray-300'} ${advancedEditing ? '' : 'opacity-60 cursor-not-allowed'}`}
                                                         >
-                                                            <span className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform shadow-sm ${allowMultiEnterprise ? 'translate-x-[1.125rem]' : 'translate-x-[0.125rem]'}`} />
+                                                            <span className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform shadow-sm ${advancedView.allowMultiEnterprise ? 'translate-x-[1.125rem]' : 'translate-x-[0.125rem]'}`} />
                                                         </button>
-                                                        <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs ${allowMultiEnterprise ? 'bg-green-50 text-green-600' : 'bg-gray-100 text-gray-600'}`}>
-                                                            {allowMultiEnterprise ? '是' : '否'}
+                                                        <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs ${advancedView.allowMultiEnterprise ? 'bg-green-50 text-green-600' : 'bg-gray-100 text-gray-600'}`}>
+                                                            {advancedView.allowMultiEnterprise ? '是' : '否'}
                                                         </span>
                                                     </div>
-                                                    <p className="mt-1.5 text-xs text-gray-400">开启后支持区分企业内 / 企业外客户与收入（经营分析中增加「企业外收入」层级）。该开关与内部企业是否开启内部Portal相互独立，互不影响。</p>
+                                                    <p className="mt-1.5 text-xs text-gray-400">开启后支持区分企业内 / 企业外客户与收入（经营分析中增加「企业外收入」层级），并可配置是否开启公共Portal。</p>
                                                 </div>
                                             </div>
+
+                                            {/* 公共Portal：仅在开启「允许多企业」后展示 */}
+                                            {advancedView.allowMultiEnterprise && (
+                                                <>
+                                                    <div className={publicPortalEnabled ? rowClsJoined : rowCls}>
+                                                        <div className={labelCls}>是否开启公共Portal</div>
+                                                        <div className="flex-1 min-w-0">
+                                                            <div className="flex flex-wrap items-center gap-3 pt-1">
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={!advancedEditing || !publicEnt}
+                                                                    onClick={() => handleUpdateAdvancedConfigDraft({ publicPortalEnabled: !advancedView.publicPortalEnabled })}
+                                                                    className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${publicPortalEnabled ? 'bg-[#006bff]' : 'bg-gray-300'} ${advancedEditing && publicEnt ? '' : 'opacity-60 cursor-not-allowed'}`}
+                                                                >
+                                                                    <span className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform shadow-sm ${publicPortalEnabled ? 'translate-x-[1.125rem]' : 'translate-x-[0.125rem]'}`} />
+                                                                </button>
+                                                                <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs ${publicPortalEnabled ? 'bg-green-50 text-green-600' : 'bg-gray-100 text-gray-600'}`}>
+                                                                    {publicPortalEnabled ? '已开启' : '未开启'}
+                                                                </span>
+                                                                {publicEnt?.builtin && (
+                                                                    <span className="px-1.5 py-0.5 text-[10px] leading-none rounded bg-gray-100 text-gray-500">系统内置</span>
+                                                                )}
+                                                            </div>
+                                                            <p className="mt-1.5 text-xs text-gray-400">公共Portal面向全部外部客户；关闭后，产品定义与地域可用区等配置中不再提供公共Portal。</p>
+                                                        </div>
+                                                    </div>
+
+                                                    {publicPortalEnabled && (
+                                                        <div className={`${rowClsJoined} border-b border-gray-100`}>
+                                                            <div className={labelCls}>
+                                                                <span className="text-red-500 mr-0.5">*</span>公共Portal域名
+                                                            </div>
+                                                            <div className="flex-1 min-w-0">
+                                                                {advancedEditing ? (
+                                                                    <div className="max-w-md">
+                                                                        <input
+                                                                            type="text"
+                                                                            value={advancedView.publicPortalDomain}
+                                                                            onChange={(e) => handleUpdateAdvancedConfigDraft({ publicPortalDomain: e.target.value })}
+                                                                            placeholder="请输入公共Portal域名，如：zyun.360.cn"
+                                                                            className={`${inputCls} ${advancedView.publicPortalDomain.trim() ? '' : '!border-red-300'}`}
+                                                                        />
+                                                                    </div>
+                                                                ) : (
+                                                                    <div className="pt-1.5 font-mono text-sm text-gray-700">
+                                                                        {advancedView.publicPortalDomain || <span className="font-sans text-gray-400">未配置</span>}
+                                                                    </div>
+                                                                )}
+                                                                {advancedEditing && !advancedView.publicPortalDomain.trim() ? (
+                                                                    <p className="mt-1.5 text-xs text-red-500">公共Portal域名不能为空。</p>
+                                                                ) : (
+                                                                    <p className="mt-1.5 text-xs text-gray-400">公共Portal域名保存后生效。</p>
+                                                                )}
+                                                            </div>
+                                                        </div>
+                                                    )}
+                                                </>
+                                            )}
 
                                             {/* 是否允许注册：开启后客户侧可自助注册，关闭后仅能由后台添加客户 */}
                                             <div className={rowCls}>
@@ -19650,13 +19654,14 @@ export default function AdminPage() {
                                                     <div className="flex items-center gap-3 pt-1">
                                                         <button
                                                             type="button"
-                                                            onClick={() => setAllowCustomerRegister(v => !v)}
-                                                            className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${allowCustomerRegister ? 'bg-[#006bff]' : 'bg-gray-300'}`}
+                                                            disabled={!advancedEditing}
+                                                            onClick={() => handleUpdateAdvancedConfigDraft({ allowCustomerRegister: !advancedView.allowCustomerRegister })}
+                                                            className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${advancedView.allowCustomerRegister ? 'bg-[#006bff]' : 'bg-gray-300'} ${advancedEditing ? '' : 'opacity-60 cursor-not-allowed'}`}
                                                         >
-                                                            <span className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform shadow-sm ${allowCustomerRegister ? 'translate-x-[1.125rem]' : 'translate-x-[0.125rem]'}`} />
+                                                            <span className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform shadow-sm ${advancedView.allowCustomerRegister ? 'translate-x-[1.125rem]' : 'translate-x-[0.125rem]'}`} />
                                                         </button>
-                                                        <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs ${allowCustomerRegister ? 'bg-green-50 text-green-600' : 'bg-gray-100 text-gray-600'}`}>
-                                                            {allowCustomerRegister ? '是' : '否'}
+                                                        <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs ${advancedView.allowCustomerRegister ? 'bg-green-50 text-green-600' : 'bg-gray-100 text-gray-600'}`}>
+                                                            {advancedView.allowCustomerRegister ? '是' : '否'}
                                                         </span>
                                                     </div>
                                                     <p className="mt-1.5 text-xs text-gray-400 leading-[1.7]">
@@ -24340,8 +24345,8 @@ export default function AdminPage() {
                                 {(() => {
                                     // URL 校验：url 必填
                                     const urlFilled = !!newProduct.url.trim();
-                                    // 内部portal时还需校验关联外部产品
-                                    const linkedProductRequired = isInternalPortalSelected(newProduct.portal) && !newProduct.linkedPublicProduct;
+                                    // 公共Portal时还需校验关联内部产品
+                                    const linkedProductRequired = isPublicPortalSelected(newProduct.portal) && !newProduct.linkedInternalProduct;
                                     const saveDisabled = !newProduct.name || !newProduct.shortName || newProduct.categories.length === 0 || !newProduct.identifier || !newProduct.description || newProduct.tags.length === 0 || !urlFilled || !newProduct.portal || linkedProductRequired;
                                     return (
                                         <button
@@ -24390,35 +24395,33 @@ export default function AdminPage() {
                                             </label>
                                         ))}
                                     </div>
-                                    {/* 未开启内部独立Portal时，部署Portal 仅有「公共Portal」一个选项 */}
+                                    {/* 未配置内部企业时，部署Portal 不提供内部Portal选项 */}
                                     {!hasInternalPortal && (
                                         <p className="mt-1.5 text-xs text-gray-400">
-                                            当前未开启内部独立Portal，部署Portal 仅有「{publicPortalName}」一个选项；如需内部独立部署，请先在「平台配置 - 企业配置」中开启内部Portal。
+                                            当前未配置内部企业，部署Portal 不提供内部Portal选项；如需内部独立部署，请先在「平台配置 - 企业配置」中配置内部企业。
                                         </p>
                                     )}
 
-                                    {/* 选中360集团内部Portal时，必须关联一个外部Portal产品 */}
-                                    {isInternalPortalSelected(newProduct.portal) && (
+                                    {/* 选中公共Portal时，必须关联一个内部产品 */}
+                                    {isPublicPortalSelected(newProduct.portal) && (
                                         <div className="mt-4 pt-4 border-t border-blue-200">
                                             <label className="block text-sm font-medium text-gray-700 mb-1.5">
-                                                关联外部Portal产品 <span className="text-red-500">*</span>
+                                                关联内部产品 <span className="text-red-500">*</span>
                                             </label>
                                             <select
-                                                value={newProduct.linkedPublicProduct}
-                                                onChange={(e) => handleLinkPublicProduct(e.target.value)}
+                                                value={newProduct.linkedInternalProduct}
+                                                onChange={(e) => handleLinkInternalProduct(e.target.value)}
                                                 className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:border-blue-500 bg-white"
                                             >
-                                                <option value="">请选择关联的外部产品</option>
-                                                {zhihuiProductsData
-                                                    .filter(p => p.portal === publicPortalName)
-                                                    .map(p => (
-                                                        <option key={p.identifier} value={p.identifier}>
-                                                            {p.name}（{p.identifier}）
-                                                        </option>
-                                                    ))}
+                                                <option value="">请选择关联的内部产品</option>
+                                                {internalPortalProducts.map(p => (
+                                                    <option key={p.identifier} value={p.identifier}>
+                                                        {p.name}（{p.identifier}）
+                                                    </option>
+                                                ))}
                                             </select>
                                             <p className="mt-1 text-xs text-gray-400">
-                                                选择关联的外部Portal产品后，将自动同步该产品的基础配置、推广配置和管理端配置
+                                                选择关联的内部产品后，将自动同步该产品的基础配置、推广配置和管理端配置
                                             </p>
                                         </div>
                                     )}
@@ -24670,8 +24673,8 @@ export default function AdminPage() {
                                             产品标识符 <span className="text-red-500">*</span>
                                             {productDrawerMode === 'edit' ? (
                                                 <span className="ml-2 text-xs text-orange-500 font-normal">（创建后不可修改）</span>
-                                            ) : newProduct.linkedPublicProduct ? (
-                                                <span className="ml-2 text-xs text-orange-500 font-normal">（已关联外部产品，不可修改）</span>
+                                            ) : newProduct.linkedInternalProduct ? (
+                                                <span className="ml-2 text-xs text-orange-500 font-normal">（已关联内部产品，不可修改）</span>
                                             ) : null}
                                         </label>
                                         <input
@@ -24679,9 +24682,9 @@ export default function AdminPage() {
                                             value={newProduct.identifier}
                                             onChange={(e) => setNewProduct({ ...newProduct, identifier: e.target.value })}
                                             placeholder="请输入产品标识符"
-                                            disabled={productDrawerMode === 'edit' || !!newProduct.linkedPublicProduct}
+                                            disabled={productDrawerMode === 'edit' || !!newProduct.linkedInternalProduct}
                                             className={`w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:border-blue-500 font-mono ${
-                                                productDrawerMode === 'edit' || newProduct.linkedPublicProduct
+                                                productDrawerMode === 'edit' || newProduct.linkedInternalProduct
                                                     ? 'border-gray-200 bg-gray-50 text-gray-500 cursor-not-allowed'
                                                     : 'border-gray-300'
                                             }`}

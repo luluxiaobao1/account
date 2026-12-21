@@ -1,5 +1,6 @@
 "use client";
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 // 计费策略管理：产品下按量计费项的价格与折扣设置
 export type StrategyDiscountField = "officialDiscount" | "vipDiscount" | "svipDiscount" | "innerDiscount";
@@ -18,6 +19,8 @@ export type StrategyItem = {
     svipDiscount: number;
     innerDiscount: number;
     showOnPricing: boolean;
+    // 当前折扣配置的生效时间
+    effectiveTime?: string;
     createTime: string;
     updateTime: string;
 };
@@ -51,6 +54,8 @@ const BASE_CATALOG: CatalogItem[] = [
 type PriceForm = Record<"officialPrice" | "costPrice" | StrategyDiscountField, string> & {
     cycle: string; showOnPricing: boolean; pricingMode: "single" | "tier";
     discountSource: DiscountSource; discountGroup: string;
+    // 编辑计费项时的生效时间及其最早可选时刻
+    effectiveTime?: string; effectiveMin?: string;
 };
 // preset：第二步折扣方式的默认选项（折扣配置各模块下添加时预选对应方式）；onAdded：添加成功后的回调
 // editItem：编辑已有计费项时直接打开第二步，确定后更新该计费项
@@ -84,6 +89,140 @@ const StepBar = ({ step }: { step: 1 | 2 }) => (
 const pad = (n: number) => String(n).padStart(2, "0");
 const formatTime = (d: Date) =>
     `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+// 生效时间：datetime-local 取值格式 YYYY-MM-DDTHH:mm，默认当前时刻，不早于打开弹框的时刻
+const toLocalInput = (d: Date) =>
+    `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const effectiveTimeErr = (value: string, min: string) => {
+    if (!value) return "请选择生效时间";
+    if (value < min) return "生效时间不能早于当前时间";
+    return "";
+};
+const formatEffective = (value: string) => `${value.replace("T", " ")}:00`;
+const EffectiveTimeTip = ({ compact = false, danger = false }: { compact?: boolean; danger?: boolean }) => {
+    const [tipOpen, setTipOpen] = useState(false);
+    const [tipPosition, setTipPosition] = useState<{ top: number; left: number; width: number } | null>(null);
+    const tipButtonRef = useRef<HTMLButtonElement>(null);
+    const tipRef = useRef<HTMLDivElement>(null);
+    const tipId = useId();
+    const positionTip = useCallback(() => {
+        const anchor = tipButtonRef.current;
+        const tip = tipRef.current;
+        if (!anchor || !tip) return;
+
+        const margin = 16;
+        const gap = 8;
+        const anchorRect = anchor.getBoundingClientRect();
+        const width = Math.min(520, window.innerWidth - margin * 2);
+
+        // 按最终宽度测量高度，空间不足时向上展示
+        tip.style.width = `${width}px`;
+        const tipHeight = tip.getBoundingClientRect().height;
+        const left = Math.min(Math.max(margin, anchorRect.left), window.innerWidth - width - margin);
+        let top = anchorRect.bottom + gap;
+        if (top + tipHeight > window.innerHeight - margin) {
+            top = Math.max(margin, anchorRect.top - gap - tipHeight);
+        }
+        setTipPosition({ top, left, width });
+    }, []);
+
+    useEffect(() => {
+        if (!tipOpen) return;
+        positionTip();
+        window.addEventListener("resize", positionTip);
+        window.addEventListener("scroll", positionTip, true);
+        return () => {
+            window.removeEventListener("resize", positionTip);
+            window.removeEventListener("scroll", positionTip, true);
+        };
+    }, [positionTip, tipOpen]);
+
+    return (
+        <>
+            <button
+                ref={tipButtonRef}
+                type="button"
+                title="生效时间说明"
+                aria-label="生效时间说明"
+                aria-expanded={tipOpen}
+                aria-describedby={tipOpen ? tipId : undefined}
+                onClick={() => {
+                    setTipPosition(null);
+                    setTipOpen(open => !open);
+                }}
+                className={compact
+                    ? `flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-full focus:outline-none ${danger ? "text-red-500 hover:bg-red-50" : "text-gray-400 hover:bg-blue-50 hover:text-[#0f73f6]"}`
+                    : "flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full text-gray-400 hover:bg-blue-50 hover:text-[#0f73f6] focus:outline-none focus:ring-2 focus:ring-blue-200"}
+            >
+                <svg className={compact ? "h-3.5 w-3.5" : "h-4 w-4"} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <circle cx="12" cy="12" r="9" strokeWidth={2} />
+                    <path strokeLinecap="round" strokeWidth={2} d="M12 10.8v5M12 7.5v.1" />
+                </svg>
+            </button>
+            {tipOpen && createPortal(
+                <div
+                    ref={tipRef}
+                    id={tipId}
+                    role="tooltip"
+                    style={{
+                        top: tipPosition?.top ?? 0,
+                        left: tipPosition?.left ?? 0,
+                        width: tipPosition?.width ?? 520,
+                        visibility: tipPosition ? "visible" : "hidden",
+                    }}
+                    className="fixed z-[100] max-h-[calc(100vh-32px)] overflow-y-auto rounded-md border border-blue-100 bg-blue-50 px-4 py-3 text-[12px] leading-5 text-gray-700 shadow-lg"
+                >
+                    <p className="mb-2 font-medium text-gray-900">修改在生效时间对应的账期生效。</p>
+                    <p className="mb-2">比如，生效时间为：2026.12.12 12:12:12，</p>
+                    <ol className="space-y-1.5">
+                        <li>1. 如果，当前计费项按小时出账，那么，2026.12.12 12:00-13:00及之后账期的按照新的配置计算，之前账期还是按照原配置计算；</li>
+                        <li>2. 如果，当前计费项按天出账，那么，2026.12.12 及之后账期的按照新的配置计算，之前账期还是按照原配置计算；</li>
+                        <li>3. 如果，当前计费项按月出账，那么，2026.12 及之后账期的按照新的配置计算，之前账期还是按照原配置计算。</li>
+                    </ol>
+                </div>,
+                document.body,
+            )}
+        </>
+    );
+};
+const EffectiveTimeHint = ({ current, pending, danger = false, showTip = false }: { current: string; pending?: string; danger?: boolean; showTip?: boolean }) => (
+    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] leading-4">
+        <span className="inline-flex items-center gap-1">
+            <span className={danger ? "text-red-500" : "text-gray-500"}>当前配置生效时间：{current}</span>
+            {showTip && <EffectiveTimeTip compact danger={danger} />}
+        </span>
+        {pending && <span className={danger ? "text-red-500" : "text-amber-600"}>待生效配置：{pending}</span>}
+    </div>
+);
+const EffectiveTimeField = ({ value, min, onChange, labelCls }: { value: string; min: string; onChange: (v: string) => void; labelCls?: string }) => {
+    const err = effectiveTimeErr(value, min);
+    const input = (
+        <div>
+            <div className="flex items-center gap-2">
+                <input
+                    type="datetime-local"
+                    value={value}
+                    min={min}
+                    onChange={(e) => onChange(e.target.value)}
+                    className={`h-8 w-[220px] px-2.5 border rounded text-sm bg-white focus:outline-none ${err ? "border-red-500" : "border-gray-300 focus:border-[#0f73f6]"}`}
+                />
+                <EffectiveTimeTip />
+            </div>
+            {err && <div className="mt-1 text-xs text-red-500">{err}</div>}
+        </div>
+    );
+    // labelCls 存在时使用抽屉内的左右布局，否则使用弹窗内的上下布局
+    return labelCls ? (
+        <div className="flex items-start">
+            <span className={labelCls}><span className="text-red-500 mr-0.5">*</span>生效时间：</span>
+            {input}
+        </div>
+    ) : (
+        <div>
+            <label className="block mb-1.5 text-sm text-gray-700"><span className="text-red-500 mr-0.5">*</span>生效时间</label>
+            {input}
+        </div>
+    );
+};
 export const getProductSign = (product: string) => product.match(/[（(]([^）)]+)[）)]/)?.[1] || "product";
 
 // 折扣：0 < 折扣 ≤ 10，最多两位小数；不合法返回 null
@@ -110,6 +249,7 @@ export const genStrategyItems = (p: StrategyProduct): StrategyItem[] => {
         const officialPrice = prices[i % prices.length];
         const discounted = i < 3;
         const [tagName, tagValue] = tags[seed % tags.length];
+        const updateTime = formatTime(new Date(2026, 9, 21, 20, 36, 43 - (i % 3) * 20));
         return {
             id: i + 1,
             name: `${sign}_调用量_${ts}`,
@@ -125,8 +265,9 @@ export const genStrategyItems = (p: StrategyProduct): StrategyItem[] => {
             svipDiscount: discounted ? 6 : 10,
             innerDiscount: discounted ? 5.1 : 10,
             showOnPricing: seed % 5 !== 4,
+            effectiveTime: updateTime,
             createTime: formatTime(new Date(2024, 4, 22 + i * 4, 10 + (i % 8), (seed * 7) % 60, (seed * 13) % 60)),
-            updateTime: formatTime(new Date(2026, 9, 21, 20, 36, 43 - (i % 3) * 20)),
+            updateTime,
         };
     });
 };
@@ -210,9 +351,14 @@ const toDiscountStrings = (d: DiscountValues): Record<StrategyDiscountField, str
 });
 
 // 折扣编辑弹窗数据：产品折扣 / 折扣分组
-type DiscountEdit = { kind: "product" | "group"; name: string; original?: string; values: Record<StrategyDiscountField, string> };
+type DiscountEdit = { kind: "product" | "group"; name: string; original?: string; values: Record<StrategyDiscountField, string>; effectiveTime: string; effectiveMin: string };
 type DiscountGroup = { name: string; discount: DiscountValues };
 type SetState<T> = React.Dispatch<React.SetStateAction<T>>;
+type PendingConfig =
+    | { kind: "product"; values: DiscountValues; effectiveTime: string; effectiveTimestamp: number }
+    | { kind: "group"; name: string; values: DiscountValues; effectiveTime: string; effectiveTimestamp: number }
+    | { kind: "item"; itemId: number; patch: Partial<StrategyItem>; assignment: DiscountAssignment; effectiveTime: string; effectiveTimestamp: number };
+type PendingConfigMap = Record<string, PendingConfig>;
 // 折扣配置状态由详情页统一持有：按量计费项 tab 的批量设置折扣方式需要读取/修改同一份数据
 type DiscountState = {
     open: Record<DiscountSource, boolean>; setOpen: SetState<Record<DiscountSource, boolean>>;
@@ -221,6 +367,11 @@ type DiscountState = {
     groups: DiscountGroup[]; setGroups: SetState<DiscountGroup[]>;
     // 计费项归属：手工指定优先，未指定时按折扣/标签推导
     assign: Record<number, DiscountAssignment>; setAssign: SetState<Record<number, DiscountAssignment>>;
+    productEffectiveTime: string;
+    groupEffectiveTimes: Record<string, string>;
+    pendingConfigs: PendingConfigMap;
+    scheduleProductDiscount: (values: DiscountValues, effectiveTime: string) => boolean;
+    scheduleGroupDiscount: (original: string | undefined, name: string, values: DiscountValues, effectiveTime: string) => boolean;
 };
 const DiscountConfig = ({ items, toast, openAdd, openEdit, onTogglePricing, onRemove, state }: {
     items: StrategyItem[];
@@ -234,7 +385,10 @@ const DiscountConfig = ({ items, toast, openAdd, openEdit, onTogglePricing, onRe
     onRemove: (item: StrategyItem) => void;
     state: DiscountState;
 }) => {
-    const { open, setOpen, productDiscount, setProductDiscount, groups, setGroups, assign, setAssign } = state;
+    const {
+        open, setOpen, productDiscount, groups, setGroups, assign, setAssign,
+        productEffectiveTime, groupEffectiveTimes, pendingConfigs, scheduleProductDiscount, scheduleGroupDiscount,
+    } = state;
     const [activeGroup, setActiveGroup] = useState(DISCOUNT_GROUPS[0]?.name ?? "");
     const [discountEdit, setDiscountEdit] = useState<DiscountEdit | null>(null);
     // 各模块独立的计费项搜索关键字（匹配计费项名称 / 标识）
@@ -292,9 +446,10 @@ const DiscountConfig = ({ items, toast, openAdd, openEdit, onTogglePricing, onRe
     );
     // 计费项列表：产品/分组折扣不展示折扣列（由模块统一展示）；单独设置折扣的计费项展示 4 类折扣列
     // showMeta：展示定价页展示、创建时间、更新时间列（同按量计费项列表）
-    const table = (rows: typeof list, opts?: { showDiscount?: boolean; showMeta?: boolean; emptyText?: string; action?: (r: (typeof list)[number]) => React.ReactNode }) => {
+    const table = (rows: typeof list, opts?: { showDiscount?: boolean; showMeta?: boolean; showItemEffectiveTime?: boolean; emptyText?: string; action?: (r: (typeof list)[number]) => React.ReactNode }) => {
         const showDiscount = !!opts?.showDiscount;
         const showMeta = !!opts?.showMeta;
+        const showItemEffectiveTime = !!opts?.showItemEffectiveTime;
         const action = opts?.action;
         const cols = 6 + (showDiscount ? DISCOUNT_COLUMNS.length : 0) + (showMeta ? 3 : 0) + (action ? 1 : 0);
         return (
@@ -325,7 +480,19 @@ const DiscountConfig = ({ items, toast, openAdd, openEdit, onTogglePricing, onRe
                         ) : rows.map((r, idx) => (
                             <tr key={r.item.id} className="border-b border-gray-100 last:border-b-0 hover:bg-gray-50">
                                 <td className={td}>{idx + 1}</td>
-                                <td className={`${td} break-all`}>{r.item.name}</td>
+                                <td className={td}>
+                                    <div className="break-all">{r.item.name}</div>
+                                    {showItemEffectiveTime && (
+                                        <EffectiveTimeHint
+                                            danger
+                                            showTip
+                                            current={r.item.effectiveTime ?? r.item.updateTime}
+                                            pending={pendingConfigs[`item:${r.item.id}`]?.effectiveTime
+                                                ? formatEffective(pendingConfigs[`item:${r.item.id}`]!.effectiveTime)
+                                                : undefined}
+                                        />
+                                    )}
+                                </td>
                                 <td className={`${td} break-all`}>{r.item.identifier}</td>
                                 <td className={`${td} whitespace-nowrap`}>默认</td>
                                 <td className={td}>{r.item.cycle}</td>
@@ -380,14 +547,19 @@ const DiscountConfig = ({ items, toast, openAdd, openEdit, onTogglePricing, onRe
     );
 
     // ===== 编辑产品折扣 / 分组（名称 + 4 类折扣）=====
+    const effectiveDefault = () => {
+        const t = toLocalInput(new Date());
+        return { effectiveTime: t, effectiveMin: t };
+    };
     const openProductEdit = () => setDiscountEdit({
         kind: "product", name: "产品折扣",
         values: productDiscount ? toDiscountStrings(productDiscount) : { officialDiscount: "10", vipDiscount: "10", svipDiscount: "10", innerDiscount: "10" },
+        ...effectiveDefault(),
     });
     const openGroupEdit = (g?: { name: string; discount: DiscountValues }) =>
         setDiscountEdit(g
-            ? { kind: "group", name: g.name, original: g.name, values: toDiscountStrings(g.discount) }
-            : { kind: "group", name: "", values: { officialDiscount: "10", vipDiscount: "10", svipDiscount: "10", innerDiscount: "10" } });
+            ? { kind: "group", name: g.name, original: g.name, values: toDiscountStrings(g.discount), ...effectiveDefault() }
+            : { kind: "group", name: "", values: { officialDiscount: "10", vipDiscount: "10", svipDiscount: "10", innerDiscount: "10" }, ...effectiveDefault() });
     const nameErr = (() => {
         if (!discountEdit || discountEdit.kind !== "group") return "";
         const name = discountEdit.name.trim();
@@ -395,31 +567,23 @@ const DiscountConfig = ({ items, toast, openAdd, openEdit, onTogglePricing, onRe
         if (groups.some(g => g.name === name && g.name !== discountEdit.original)) return "分组名称已存在";
         return "";
     })();
-    const editDiscountErr = !!discountEdit && DISCOUNT_COLUMNS.some(c => parseDiscount(discountEdit.values[c.field]) === null);
+    const editDiscountErr = !!discountEdit && (
+        DISCOUNT_COLUMNS.some(c => parseDiscount(discountEdit.values[c.field]) === null)
+        || !!effectiveTimeErr(discountEdit.effectiveTime, discountEdit.effectiveMin)
+    );
     const saveDiscountEdit = () => {
         if (!discountEdit || nameErr || editDiscountErr) return;
+        const effectiveText = `，生效时间 ${formatEffective(discountEdit.effectiveTime)}`;
         const values = {} as DiscountValues;
         DISCOUNT_COLUMNS.forEach(c => { values[c.field] = Number(discountEdit.values[c.field]); });
         if (discountEdit.kind === "product") {
-            setProductDiscount(values);
-            toast("产品折扣已更新");
+            const pending = scheduleProductDiscount(values, discountEdit.effectiveTime);
+            toast(pending ? `产品折扣配置已提交，将于 ${formatEffective(discountEdit.effectiveTime)} 生效` : `产品折扣已更新${effectiveText}`);
         } else {
             const name = discountEdit.name.trim();
-            if (discountEdit.original) {
-                const old = discountEdit.original;
-                setGroups(gs => gs.map(g => (g.name === old ? { name, discount: values } : g)));
-                setAssign(prev => {
-                    const next: Record<number, DiscountAssignment> = {};
-                    Object.entries(prev).forEach(([k, v]) => { next[Number(k)] = v.group === old ? { ...v, group: name } : v; });
-                    return next;
-                });
-                setActiveGroup(cur => (cur === old ? name : cur));
-                toast("分组折扣已更新");
-            } else {
-                setGroups(gs => [...gs, { name, discount: values }]);
-                setActiveGroup(name);
-                toast("分组已创建");
-            }
+            const pending = scheduleGroupDiscount(discountEdit.original, name, values, discountEdit.effectiveTime);
+            setActiveGroup(name);
+            toast(pending ? `分组折扣配置已提交，将于 ${formatEffective(discountEdit.effectiveTime)} 生效` : discountEdit.original ? `分组折扣已更新${effectiveText}` : `分组已创建${effectiveText}`);
         }
         setDiscountEdit(null);
     };
@@ -459,13 +623,20 @@ const DiscountConfig = ({ items, toast, openAdd, openEdit, onTogglePricing, onRe
         <div className="px-5 py-4 space-y-4">
             {section("product", "产品折扣", "遵循产品统一折扣的计费项", productRows.length, (
                 <>
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div className="flex items-center gap-3 text-sm text-gray-700">
-                            <span className="text-gray-500 whitespace-nowrap">产品折扣：</span>
-                            {productDiscount ? <DiscountTags d={productDiscount} /> : <span className="text-gray-400">未设置</span>}
-                            <button title="编辑产品折扣" onClick={openProductEdit} className="text-[#0f73f6] hover:text-blue-700">
-                                <EditIcon />
-                            </button>
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                            <div className="flex items-center gap-3 text-sm text-gray-700">
+                                <span className="text-gray-500 whitespace-nowrap">产品折扣：</span>
+                                {productDiscount ? <DiscountTags d={productDiscount} /> : <span className="text-gray-400">未设置</span>}
+                                <button title="编辑产品折扣" onClick={openProductEdit} className="text-[#0f73f6] hover:text-blue-700">
+                                    <EditIcon />
+                                </button>
+                            </div>
+                            <EffectiveTimeHint
+                                danger
+                                current={productDiscount ? productEffectiveTime : "尚未生效"}
+                                pending={pendingConfigs.product?.effectiveTime ? formatEffective(pendingConfigs.product.effectiveTime) : undefined}
+                            />
                         </div>
                         <div className="flex items-center gap-3">
                             <button onClick={() => openPicker("product")} className={btn}>+ 添加计费项</button>
@@ -510,6 +681,13 @@ const DiscountConfig = ({ items, toast, openAdd, openEdit, onTogglePricing, onRe
                                         <div className="mt-1 text-xs text-gray-500">
                                             官方 {g.discount.officialDiscount.toFixed(2)} · VIP {g.discount.vipDiscount.toFixed(2)} · SVIP {g.discount.svipDiscount.toFixed(2)} · 内部 {g.discount.innerDiscount.toFixed(2)}
                                         </div>
+                                        <EffectiveTimeHint
+                                            danger
+                                            current={groupEffectiveTimes[g.name] ?? productEffectiveTime}
+                                            pending={pendingConfigs[`group:${g.name}`]?.effectiveTime
+                                                ? formatEffective(pendingConfigs[`group:${g.name}`]!.effectiveTime)
+                                                : undefined}
+                                        />
                                     </div>
                                 );
                             })}
@@ -552,7 +730,7 @@ const DiscountConfig = ({ items, toast, openAdd, openEdit, onTogglePricing, onRe
                         <button onClick={() => openPicker("single")} className={btn}>+ 添加计费项</button>
                         {searchBox("single")}
                     </div>
-                    {table(filterRows(singleRows, "single"), { showMeta: true, emptyText: emptyTextOf("single"), action: rowActions })}
+                    {table(filterRows(singleRows, "single"), { showMeta: true, showItemEffectiveTime: true, emptyText: emptyTextOf("single"), action: rowActions })}
                 </>
             ))}
 
@@ -579,6 +757,11 @@ const DiscountConfig = ({ items, toast, openAdd, openEdit, onTogglePricing, onRe
                             </div>
                         )}
                         {discountFields(discountEdit.values, patch => setDiscountEdit({ ...discountEdit, values: { ...discountEdit.values, ...patch } }))}
+                        <EffectiveTimeField
+                            value={discountEdit.effectiveTime}
+                            min={discountEdit.effectiveMin}
+                            onChange={(v) => setDiscountEdit({ ...discountEdit, effectiveTime: v })}
+                        />
                     </div>
                 </Modal>
             )}
@@ -631,10 +814,87 @@ export default function BillingStrategyDetail({ product, items, onItemsChange, o
     const [discountOpen, setDiscountOpen] = useState<Record<DiscountSource, boolean>>({ product: false, group: false, single: false });
     // 模拟：产品 id 为偶数时视为尚未设置产品折扣
     const [productDiscount, setProductDiscount] = useState<DiscountValues | null>(() => (product.id % 2 === 0 ? null : { ...PRODUCT_DISCOUNT }));
+    const [productEffectiveTime, setProductEffectiveTime] = useState(product.updateTime);
     const [groups, setGroups] = useState<DiscountGroup[]>(() => DISCOUNT_GROUPS.map(g => ({ name: g.name, discount: { ...g.discount } })));
+    const [groupEffectiveTimes, setGroupEffectiveTimes] = useState<Record<string, string>>(() =>
+        Object.fromEntries(DISCOUNT_GROUPS.map(g => [g.name, product.updateTime])),
+    );
     const [assign, setAssign] = useState<Record<number, DiscountAssignment>>({});
+    const [pendingConfigs, setPendingConfigs] = useState<PendingConfigMap>({});
+
+    const removePendingConfig = (key: string) => {
+        setPendingConfigs(prev => {
+            if (!prev[key]) return prev;
+            const next = { ...prev };
+            delete next[key];
+            return next;
+        });
+    };
+    const scheduleProductDiscount = (values: DiscountValues, effectiveTime: string) => {
+        const effectiveTimestamp = new Date(effectiveTime).getTime();
+        if (effectiveTimestamp <= Date.now()) {
+            setProductDiscount(values);
+            setProductEffectiveTime(formatEffective(effectiveTime));
+            removePendingConfig("product");
+            return false;
+        }
+        setPendingConfigs(prev => ({
+            ...prev,
+            product: { kind: "product", values, effectiveTime, effectiveTimestamp },
+        }));
+        return true;
+    };
+    const scheduleGroupDiscount = (original: string | undefined, name: string, values: DiscountValues, effectiveTime: string) => {
+        const effectiveTimestamp = new Date(effectiveTime).getTime();
+        const key = `group:${name}`;
+
+        // 分组名称立即调整，折扣值仍遵循各自的生效时间
+        if (original && original !== name) {
+            const oldKey = `group:${original}`;
+            setGroups(prev => prev.map(g => (g.name === original ? { ...g, name } : g)));
+            setAssign(prev => {
+                const next: Record<number, DiscountAssignment> = {};
+                Object.entries(prev).forEach(([id, assignment]) => {
+                    next[Number(id)] = assignment.group === original ? { ...assignment, group: name } : assignment;
+                });
+                return next;
+            });
+            setGroupEffectiveTimes(prev => {
+                const next = { ...prev };
+                next[name] = next[original] ?? product.updateTime;
+                delete next[original];
+                return next;
+            });
+            setPendingConfigs(prev => {
+                const next = { ...prev };
+                delete next[oldKey];
+                return next;
+            });
+        }
+
+        setGroups(prev => (
+            prev.some(g => g.name === name)
+                ? prev
+                : [...prev, { name, discount: { officialDiscount: 10, vipDiscount: 10, svipDiscount: 10, innerDiscount: 10 } }]
+        ));
+
+        if (effectiveTimestamp <= Date.now()) {
+            setGroups(prev => prev.map(g => (g.name === name ? { ...g, discount: values } : g)));
+            setGroupEffectiveTimes(prev => ({ ...prev, [name]: formatEffective(effectiveTime) }));
+            removePendingConfig(key);
+            return false;
+        }
+
+        setGroupEffectiveTimes(prev => ({ ...prev, [name]: prev[name] ?? "尚未生效" }));
+        setPendingConfigs(prev => ({
+            ...prev,
+            [key]: { kind: "group", name, values, effectiveTime, effectiveTimestamp },
+        }));
+        return true;
+    };
     const discountState: DiscountState = {
         open: discountOpen, setOpen: setDiscountOpen, productDiscount, setProductDiscount, groups, setGroups, assign, setAssign,
+        productEffectiveTime, groupEffectiveTimes, pendingConfigs, scheduleProductDiscount, scheduleGroupDiscount,
     };
     // ===== 批量操作：勾选计费项后批量设置折扣方式 =====
     const [batchMode, setBatchMode] = useState(false);
@@ -648,6 +908,41 @@ export default function BillingStrategyDetail({ product, items, onItemsChange, o
         setToastMsg(msg);
         window.setTimeout(() => setToastMsg(cur => (cur === msg ? "" : cur)), 2000);
     };
+    const itemsRef = useRef(items);
+    const onItemsChangeRef = useRef(onItemsChange);
+    itemsRef.current = items;
+    onItemsChangeRef.current = onItemsChange;
+
+    // 待生效配置到点后统一提升为当前配置，页面无需刷新
+    useEffect(() => {
+        const timers = Object.entries(pendingConfigs).map(([key, config]) => window.setTimeout(() => {
+            if (config.kind === "product") {
+                setProductDiscount(config.values);
+                setProductEffectiveTime(formatEffective(config.effectiveTime));
+            } else if (config.kind === "group") {
+                setGroups(prev => prev.map(g => (g.name === config.name ? { ...g, discount: config.values } : g)));
+                setGroupEffectiveTimes(prev => ({ ...prev, [config.name]: formatEffective(config.effectiveTime) }));
+            } else {
+                onItemsChangeRef.current(itemsRef.current.map(item => (
+                    item.id === config.itemId
+                        ? { ...item, ...config.patch, effectiveTime: formatEffective(config.effectiveTime), updateTime: formatTime(new Date()) }
+                        : item
+                )));
+                setAssign(prev => ({ ...prev, [config.itemId]: config.assignment }));
+            }
+
+            setPendingConfigs(prev => {
+                if (prev[key]?.effectiveTimestamp !== config.effectiveTimestamp) return prev;
+                const next = { ...prev };
+                delete next[key];
+                return next;
+            });
+            const label = config.kind === "product" ? "产品折扣" : config.kind === "group" ? `分组折扣（${config.name}）` : "计费项折扣";
+            toast(`${label}配置已生效`);
+        }, Math.max(0, config.effectiveTimestamp - Date.now())));
+
+        return () => timers.forEach(timer => window.clearTimeout(timer));
+    }, [pendingConfigs]);
 
     const tagNames = Array.from(new Set(items.map(i => i.tagName)));
     const tagValues = Array.from(new Set(items.filter(i => i.tagName === tagFilter).map(i => i.tagValue)));
@@ -669,8 +964,11 @@ export default function BillingStrategyDetail({ product, items, onItemsChange, o
     const curPage = Math.min(page, totalPages);
     const rows = filtered.slice((curPage - 1) * pageSize, curPage * pageSize);
 
-    const patchItem = (id: number, patch: Partial<StrategyItem>) =>
-        onItemsChange(items.map(i => (i.id === id ? { ...i, ...patch, updateTime: now() } : i)));
+    const patchItem = (id: number, patch: Partial<StrategyItem>) => {
+        const t = now();
+        removePendingConfig(`item:${id}`);
+        onItemsChange(items.map(i => (i.id === id ? { ...i, ...patch, effectiveTime: patch.effectiveTime ?? t, updateTime: t } : i)));
+    };
 
     // ===== 批量操作 =====
     const pageIds = rows.map(r => r.id);
@@ -698,7 +996,12 @@ export default function BillingStrategyDetail({ product, items, onItemsChange, o
         }
         const ids = new Set(checkedIds);
         const t = now();
-        onItemsChange(items.map(i => (ids.has(i.id) ? { ...i, ...values, updateTime: t } : i)));
+        onItemsChange(items.map(i => (ids.has(i.id) ? { ...i, ...values, effectiveTime: t, updateTime: t } : i)));
+        setPendingConfigs(prev => {
+            const next = { ...prev };
+            ids.forEach(id => { delete next[`item:${id}`]; });
+            return next;
+        });
         setAssign(prev => {
             const next = { ...prev };
             ids.forEach(id => { next[id] = target; });
@@ -728,7 +1031,12 @@ export default function BillingStrategyDetail({ product, items, onItemsChange, o
         if (!batch || batchValue === null) return;
         const ids = new Set(filtered.map(i => i.id));
         const t = now();
-        onItemsChange(items.map(i => (ids.has(i.id) ? { ...i, [batch.field]: batchValue, updateTime: t } : i)));
+        onItemsChange(items.map(i => (ids.has(i.id) ? { ...i, [batch.field]: batchValue, effectiveTime: t, updateTime: t } : i)));
+        setPendingConfigs(prev => {
+            const next = { ...prev };
+            ids.forEach(id => { delete next[`item:${id}`]; });
+            return next;
+        });
         toast(`已将 ${ids.size} 个计费项的${DISCOUNT_COLUMNS.find(c => c.field === batch.field)?.label}设为 ${batchValue.toFixed(2)}`);
         setBatch(null);
     };
@@ -756,10 +1064,12 @@ export default function BillingStrategyDetail({ product, items, onItemsChange, o
             innerDiscount: Number(form.innerDiscount),
             updateTime: now(),
         };
+        item.effectiveTime = item.updateTime;
         if (form.id === 0) {
             onItemsChange([...items, { ...item, id: Math.max(0, ...items.map(i => i.id)) + 1, createTime: item.updateTime }]);
             toast("计费项已添加");
         } else {
+            removePendingConfig(`item:${form.id}`);
             onItemsChange(items.map(i => (i.id === form.id ? item : i)));
             toast("计费项已更新");
         }
@@ -773,6 +1083,7 @@ export default function BillingStrategyDetail({ product, items, onItemsChange, o
     // 编辑计费项：直接进入第二步，回填当前价格、折扣与折扣方式；从折扣配置模块编辑时锁定折扣方式
     const openEditItem = (item: StrategyItem, lockSource = false) => {
         const a = assign[item.id] ?? getDiscountSource(item);
+        const t = toLocalInput(new Date());
         setPicker({
             step: 2, keyword: "", selected: [item.identifier], editItem: item, lockSource,
             prices: {
@@ -780,6 +1091,7 @@ export default function BillingStrategyDetail({ product, items, onItemsChange, o
                     cycle: item.cycle, officialPrice: String(item.officialPrice), costPrice: String(item.costPrice),
                     ...toDiscountStrings(item), showOnPricing: item.showOnPricing, pricingMode: "single",
                     discountSource: a.source, discountGroup: a.group ?? "",
+                    effectiveTime: t, effectiveMin: t,
                 },
             },
         });
@@ -823,6 +1135,7 @@ export default function BillingStrategyDetail({ product, items, onItemsChange, o
     const step2Invalid = !!picker && picker.step === 2 && picker.selected.some(id => {
         const p = picker.prices[id];
         if (priceInvalid(p, "officialPrice") || priceInvalid(p, "costPrice")) return true;
+        if (picker.editItem && effectiveTimeErr(p.effectiveTime ?? "", p.effectiveMin ?? "")) return true;
         if (p.discountSource === "single") return DISCOUNT_COLUMNS.some(c => priceInvalid(p, c.field));
         return resolveDiscount(p) === null;
     });
@@ -831,19 +1144,39 @@ export default function BillingStrategyDetail({ product, items, onItemsChange, o
         officialDiscount: Number(p.officialDiscount), vipDiscount: Number(p.vipDiscount),
         svipDiscount: Number(p.svipDiscount), innerDiscount: Number(p.innerDiscount),
     };
+    const scheduleItemConfig = (itemId: number, patch: Partial<StrategyItem>, assignment: DiscountAssignment, effectiveTime: string) => {
+        const key = `item:${itemId}`;
+        const effectiveTimestamp = new Date(effectiveTime).getTime();
+        if (effectiveTimestamp <= Date.now()) {
+            const t = now();
+            onItemsChange(items.map(item => (
+                item.id === itemId
+                    ? { ...item, ...patch, effectiveTime: formatEffective(effectiveTime), updateTime: t }
+                    : item
+            )));
+            setAssign(prev => ({ ...prev, [itemId]: assignment }));
+            removePendingConfig(key);
+            return false;
+        }
+        setPendingConfigs(prev => ({
+            ...prev,
+            [key]: { kind: "item", itemId, patch, assignment, effectiveTime, effectiveTimestamp },
+        }));
+        return true;
+    };
     const confirmAdd = () => {
         if (!picker || step2Invalid) return;
         if (picker.editItem) {
             const e = picker.editItem;
             const p = picker.prices[e.identifier];
-            onItemsChange(items.map(i => (i.id === e.id ? {
-                ...i, cycle: p.cycle, showOnPricing: p.showOnPricing,
+            const patch: Partial<StrategyItem> = {
+                cycle: p.cycle, showOnPricing: p.showOnPricing,
                 officialPrice: Number(p.officialPrice), costPrice: Number(p.costPrice),
                 ...finalDiscounts(p),
-                updateTime: now(),
-            } : i)));
-            setAssign(prev => ({ ...prev, [e.id]: assignmentOf(p) }));
-            toast("计费项已更新");
+            };
+            const effectiveTime = p.effectiveTime ?? "";
+            const pending = scheduleItemConfig(e.id, patch, assignmentOf(p), effectiveTime);
+            toast(pending ? `计费项配置已提交，将于 ${formatEffective(effectiveTime)} 生效` : `计费项已更新，生效时间 ${formatEffective(effectiveTime)}`);
             setPicker(null);
             return;
         }
@@ -856,7 +1189,7 @@ export default function BillingStrategyDetail({ product, items, onItemsChange, o
                 id: ++nextId, name: c.name, tagName: "默认", tagValue: "默认", identifier: c.identifier, cycle: p.cycle, unit: c.unit,
                 officialPrice: Number(p.officialPrice), costPrice: Number(p.costPrice),
                 ...finalDiscounts(p),
-                showOnPricing: p.showOnPricing, createTime: t, updateTime: t,
+                showOnPricing: p.showOnPricing, effectiveTime: t, createTime: t, updateTime: t,
             };
         });
         onItemsChange([...items, ...added]);
@@ -1120,7 +1453,19 @@ export default function BillingStrategyDetail({ product, items, onItemsChange, o
                                                 />
                                             ) : (curPage - 1) * pageSize + idx + 1}
                                         </td>
-                                        <td className={`${td} break-all`}>{row.name}</td>
+                                        <td className={td}>
+                                            <div className="break-all">{row.name}</div>
+                                            {sourceOf(row).source === "single" && (
+                                                <EffectiveTimeHint
+                                                    danger
+                                                    showTip
+                                                    current={row.effectiveTime ?? row.updateTime}
+                                                    pending={pendingConfigs[`item:${row.id}`]?.effectiveTime
+                                                        ? formatEffective(pendingConfigs[`item:${row.id}`]!.effectiveTime)
+                                                        : undefined}
+                                                />
+                                            )}
+                                        </td>
                                         <td className={`${td} whitespace-nowrap`}>默认</td>
                                         <td className={`${td} break-all`}>{row.identifier}</td>
                                         <td className={`${td} whitespace-nowrap`}>{row.cycle}</td>
@@ -1595,6 +1940,16 @@ export default function BillingStrategyDetail({ product, items, onItemsChange, o
                                                 </div>
                                             );
                                         })()}
+
+                                        {/* 生效时间：仅编辑计费项时设置 */}
+                                        {picker.editItem && (
+                                            <EffectiveTimeField
+                                                value={p.effectiveTime ?? ""}
+                                                min={p.effectiveMin ?? ""}
+                                                onChange={(v) => setPrice(id, { effectiveTime: v })}
+                                                labelCls={labelCls}
+                                            />
+                                        )}
                                     </div>
 
                                     {/* 可用区价格表 */}
@@ -1694,7 +2049,12 @@ export default function BillingStrategyDetail({ product, items, onItemsChange, o
                     title="移除计费项"
                     width={460}
                     onClose={() => setRemoving(null)}
-                    onOk={() => { onItemsChange(items.filter(i => i.id !== removing.id)); toast("计费项已移除"); setRemoving(null); }}
+                    onOk={() => {
+                        onItemsChange(items.filter(i => i.id !== removing.id));
+                        removePendingConfig(`item:${removing.id}`);
+                        toast("计费项已移除");
+                        setRemoving(null);
+                    }}
                     okText="确认移除"
                     danger
                 >
