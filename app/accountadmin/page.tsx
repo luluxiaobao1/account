@@ -8,6 +8,7 @@ import {
 } from "@/lib/packages-api";
 import BillingStrategyDetail, { genStrategyItems, type StrategyItem, type StrategyProduct } from "./BillingStrategyDetail";
 import CustomerQuota, { CustomerQuotaSettings, useQuotaData } from "./CustomerQuota";
+import MenuManagement from "./MenuManagement";
 
 // 智汇云产品数据
 // portal：部署Portal，值为 Portal 名称（即企业名称，对应「平台配置-企业配置」中已开启独立Portal的企业：360集团 / 公共Portal）
@@ -5136,6 +5137,126 @@ const adminTabs = [
     { id: "models", name: "AI计划管理", icon: "cpu" },
 ];
 
+function AdminCenterMenuIcon({ className = "w-4 h-4" }: { className?: string }) {
+    return (
+        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="13" rx="2.5" />
+            <rect x="8.5" y="8" width="7" height="5" rx="1.2" />
+            <circle cx="13.2" cy="9.6" r="0.9" />
+            <path d="M8 20h8" />
+        </svg>
+    );
+}
+
+type SidebarMenuIconName = "operations" | "console" | "products" | "billing" | "analytics" | "keys" | "settings" | "admin" | "permissions";
+
+function SidebarMenuIcon({ name, className = "h-3.5 w-3.5 shrink-0" }: { name: SidebarMenuIconName; className?: string }) {
+    if (name === "console") {
+        return <AdminCenterMenuIcon className={className} />;
+    }
+
+    const icon = {
+        operations: (
+            <>
+                <path d="M4 13v-1a8 8 0 0 1 16 0v1" />
+                <rect x="3" y="12" width="3.5" height="6" rx="1.5" />
+                <rect x="17.5" y="12" width="3.5" height="6" rx="1.5" />
+                <path d="M19 18a3.5 3.5 0 0 1-3.5 2H13" />
+            </>
+        ),
+        products: (
+            <>
+                <rect x="4" y="4" width="6.5" height="6.5" rx="1.4" />
+                <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.4" />
+                <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.4" />
+                <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.4" />
+            </>
+        ),
+        billing: (
+            <>
+                <path d="M6 3.5h12v17l-3-1.8-3 1.8-3-1.8-3 1.8v-17Z" />
+                <path d="M9 8l3 3 3-3M12 11v5M9.5 12.5h5M9.5 15h5" />
+            </>
+        ),
+        analytics: (
+            <>
+                <path d="M4 20h16" />
+                <path d="M7 17v-5M12 17V7M17 17v-8" />
+            </>
+        ),
+        keys: (
+            <>
+                <circle cx="8" cy="15" r="4" />
+                <path d="M11 12l8-8M16 7l2 2M14 9l2 2" />
+            </>
+        ),
+        settings: (
+            <>
+                <circle cx="12" cy="12" r="3.2" />
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+            </>
+        ),
+        admin: (
+            <>
+                <rect x="4" y="4" width="16" height="16" rx="2" />
+                <path d="M12 4v16M4 12h16" />
+            </>
+        ),
+        permissions: (
+            <>
+                <rect x="3" y="5" width="18" height="14" rx="2" />
+                <circle cx="9" cy="11" r="2" />
+                <path d="M6 16a3 3 0 0 1 6 0M15 10h3M15 14h2" />
+            </>
+        ),
+    }[name];
+
+    return (
+        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            {icon}
+        </svg>
+    );
+}
+
+function SidebarMenuChevron({ expanded }: { expanded: boolean }) {
+    return (
+        <svg className={`h-2.5 w-2.5 shrink-0 text-[#a6a6a6] transition-transform duration-[160ms] ${expanded ? "rotate-180" : ""}`} fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.7} d="M6 9l6 6 6-6" />
+        </svg>
+    );
+}
+
+// 管理后台（产品控制台）菜单配置：分组标题 + 二级菜单
+const adminCenterMenuGroups = [
+    {
+        title: "Serverless开发",
+        items: [
+            { key: "admin-center-fc", name: "函数计算FC" },
+            { key: "admin-center-apimkt", name: "API市场APIMKT" },
+            { key: "admin-center-sms", name: "云短信SMS" },
+            { key: "admin-center-cdn", name: "内容分发网络CDN" },
+            { key: "admin-center-cm", name: "内容审核CM" },
+            { key: "admin-center-appmkt", name: "APP市场APPMKT" },
+            { key: "admin-center-mcpmkt", name: "MCP市场MCPMKT" },
+            { key: "admin-center-airun", name: "智能体运行AIRUN" },
+        ],
+    },
+    {
+        title: "弹性计算",
+        items: [
+            { key: "admin-center-ecs", name: "云服务器ECS" },
+            { key: "admin-center-cis", name: "容器实例CIS" },
+            { key: "admin-center-crs", name: "容器镜像CRS" },
+            { key: "admin-center-sandbox", name: "AI沙箱Sandbox" },
+            { key: "admin-center-vpc", name: "专有网络VPC" },
+            { key: "admin-center-slb", name: "负载均衡SLB" },
+        ],
+    },
+];
+const adminCenterMenuItems = adminCenterMenuGroups.flatMap(group =>
+    group.items.map(item => ({ ...item, group: group.title })),
+);
+
 // 密钥管理 - 对接类型
 type AccessKeyType = "internal" | "thirdparty";
 
@@ -6814,6 +6935,8 @@ export default function AdminPage() {
     const [quotaProduct, setQuotaProduct] = useState('');
     const [presalesMenuExpanded, setPresalesMenuExpanded] = useState(true); // 售前管理菜单展开状态
     const [adminMenuExpanded, setAdminMenuExpanded] = useState(false); // 管理后台菜单展开状态
+    const [adminCenterMenuExpanded, setAdminCenterMenuExpanded] = useState(true); // 管理后台（产品控制台）菜单展开状态
+    const [permissionMenuExpanded, setPermissionMenuExpanded] = useState(false); // 权限管理菜单展开状态
     const [productMenuExpanded, setProductMenuExpanded] = useState(true); // 产品管理菜单展开状态
     const [zhiqiBillMenuExpanded, setZhiqiBillMenuExpanded] = useState(true); // 账单管理菜单展开状态
     const [bizAnalysisMenuExpanded, setBizAnalysisMenuExpanded] = useState(true); // 经营分析菜单展开状态
@@ -11042,9 +11165,9 @@ export default function AdminPage() {
     return (
         <div className="min-h-screen bg-gray-100">
             {/* 左侧导航栏 —— 智汇云全局侧边栏规范 */}
-            <aside className="fixed top-0 left-0 w-[198px] h-screen bg-[#242424] overflow-y-auto flex flex-col">
+            <aside className="fixed top-0 left-0 w-[198px] h-screen bg-[#232323] overflow-y-auto flex flex-col antialiased">
                 {/* LOGO 区 */}
-                <div className="h-14 flex items-center px-4 border-b border-[#3a3a3a] flex-shrink-0">
+                <div className="h-12 flex items-center px-4 flex-shrink-0">
                     <svg width="150" height="25" viewBox="0 0 166 28" fill="#FFFFFF" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="智汇云管理端">
                         <g transform="translate(-18, -14)" fillRule="evenodd">
                             <g transform="translate(18, 14)">
@@ -11062,14 +11185,14 @@ export default function AdminPage() {
                 </div>
 
                 {/* 菜单 */}
-                <nav className="py-2 px-2 flex-1">
+                <nav className="px-2 py-1 flex-1">
                     {/* 一级菜单：运营管理 */}
                     <div>
                         <div
-                            className={`flex items-center justify-between px-3 py-2.5 rounded-md cursor-pointer transition-colors duration-[160ms] ${
+                            className={`flex h-10 items-center justify-between rounded-md pl-2 pr-3.5 cursor-pointer transition-colors duration-[160ms] ${
                                 ['presales-customer', 'presales-quota'].includes(currentMenu)
-                                    ? 'bg-[#0f73f6] text-white'
-                                    : 'text-[#d0d0d0] hover:bg-[#3a3a3a] hover:text-white'
+                                    ? 'text-white'
+                                    : 'text-[#dfdfdf] hover:bg-[#2d2d2d] hover:text-white'
                             }`}
                             onClick={() => {
                                 setPresalesMenuExpanded(!presalesMenuExpanded);
@@ -11078,30 +11201,31 @@ export default function AdminPage() {
                                 }
                             }}
                         >
-                            <span className="text-[13px]">运营管理</span>
-                            <svg className={`w-3.5 h-3.5 transition-transform duration-[160ms] ${presalesMenuExpanded ? 'rotate-90' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                            </svg>
+                            <span className="flex items-center gap-2 text-[13px] font-normal leading-5">
+                                <SidebarMenuIcon name="operations" />
+                                运营管理
+                            </span>
+                            <SidebarMenuChevron expanded={presalesMenuExpanded} />
                         </div>
                         {/* 二级菜单 */}
                         {presalesMenuExpanded && (
-                            <div className="mt-0.5 space-y-0.5">
+                            <div className="space-y-0.5 pb-1">
                                 <div
                                     onClick={() => setCurrentMenu('presales-customer')}
-                                    className={`pl-[30px] pr-3 py-2 rounded-md cursor-pointer transition-colors duration-[140ms] text-[13px] flex items-center justify-between ${
+                                    className={`flex h-9 items-center justify-between rounded-md pl-[30px] pr-3.5 cursor-pointer transition-colors duration-[140ms] text-[13px] leading-5 ${
                                         currentMenu === 'presales-customer'
                                             ? 'bg-[#3d3d3d] text-white'
-                                            : 'text-[#cecece] hover:text-white hover:bg-[#3a3a3a]'
+                                            : 'text-[#cfcfcf] hover:bg-[#2d2d2d] hover:text-white'
                                     }`}
                                 >
                                     <span>客户计费配置</span>
                                 </div>
                                 <div
                                     onClick={() => { setQuotaProduct(''); setCurrentMenu('presales-quota'); }}
-                                    className={`pl-[30px] pr-3 py-2 rounded-md cursor-pointer transition-colors duration-[140ms] text-[13px] flex items-center justify-between ${
+                                    className={`flex h-9 items-center justify-between rounded-md pl-[30px] pr-3.5 cursor-pointer transition-colors duration-[140ms] text-[13px] leading-5 ${
                                         currentMenu === 'presales-quota'
                                             ? 'bg-[#3d3d3d] text-white'
-                                            : 'text-[#cecece] hover:text-white hover:bg-[#3a3a3a]'
+                                            : 'text-[#cfcfcf] hover:bg-[#2d2d2d] hover:text-white'
                                     }`}
                                 >
                                     <span>客户配额</span>
@@ -11114,10 +11238,10 @@ export default function AdminPage() {
                     {/* 一级菜单：产品管理 */}
                     <div>
                         <div
-                            className={`flex items-center justify-between px-3 py-2.5 rounded-md cursor-pointer transition-colors duration-[160ms] ${
+                            className={`flex h-10 items-center justify-between rounded-md pl-2 pr-3.5 cursor-pointer transition-colors duration-[160ms] ${
                                 ['product-define', 'product-addon', 'product-billing', 'product-package', 'product-category', 'product-quota', 'product-settings'].includes(currentMenu)
-                                    ? 'bg-[#0f73f6] text-white'
-                                    : 'text-[#d0d0d0] hover:bg-[#3a3a3a] hover:text-white'
+                                    ? 'text-white'
+                                    : 'text-[#dfdfdf] hover:bg-[#2d2d2d] hover:text-white'
                             }`}
                             onClick={() => {
                                 setProductMenuExpanded(!productMenuExpanded);
@@ -11126,71 +11250,71 @@ export default function AdminPage() {
                                 }
                             }}
                         >
-                            <span className="text-[13px]">产品管理</span>
-                            <svg className={`w-3.5 h-3.5 transition-transform duration-[160ms] ${productMenuExpanded ? 'rotate-90' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                            </svg>
+                            <span className="flex items-center gap-2 text-[13px] font-normal leading-5">
+                                <SidebarMenuIcon name="products" />
+                                产品管理
+                            </span>
+                            <SidebarMenuChevron expanded={productMenuExpanded} />
                         </div>
                         {/* 二级菜单 */}
                         {productMenuExpanded && (
-                            <div className="mt-0.5 space-y-0.5">
+                            <div className="space-y-0.5 pb-1">
                                 <div
                                     onClick={() => setCurrentMenu('product-define')}
-                                    className={`pl-[30px] pr-3 py-2 rounded-md cursor-pointer transition-colors duration-[140ms] text-[13px] flex items-center justify-between ${
+                                    className={`flex h-9 items-center justify-between rounded-md pl-[30px] pr-3.5 cursor-pointer transition-colors duration-[140ms] text-[13px] leading-5 ${
                                         currentMenu === 'product-define'
                                             ? 'bg-[#3d3d3d] text-white'
-                                            : 'text-[#cecece] hover:text-white hover:bg-[#3a3a3a]'
+                                            : 'text-[#cfcfcf] hover:bg-[#2d2d2d] hover:text-white'
                                     }`}
                                 >
                                     <span>产品定义</span>
                                 </div>
                                 <div
                                     onClick={() => setCurrentMenu('product-addon')}
-                                    className={`pl-[30px] pr-3 py-2 rounded-md cursor-pointer transition-colors duration-[140ms] text-[13px] ${
+                                    className={`flex h-9 items-center justify-between rounded-md pl-[30px] pr-3.5 cursor-pointer transition-colors duration-[140ms] text-[13px] leading-5 ${
                                         currentMenu === 'product-addon'
                                             ? 'bg-[#3d3d3d] text-white'
-                                            : 'text-[#cecece] hover:text-white hover:bg-[#3a3a3a]'
+                                            : 'text-[#cfcfcf] hover:bg-[#2d2d2d] hover:text-white'
                                     }`}
                                 >
                                     产品计费项
                                 </div>
                                 <div
                                     onClick={() => { setCurrentMenu('product-billing'); setStrategyDetail(null); }}
-                                    className={`pl-[30px] pr-3 py-2 rounded-md cursor-pointer transition-colors duration-[140ms] text-[13px] flex items-center justify-between ${
+                                    className={`flex h-9 items-center justify-between rounded-md pl-[30px] pr-3.5 cursor-pointer transition-colors duration-[140ms] text-[13px] leading-5 ${
                                         currentMenu === 'product-billing'
                                             ? 'bg-[#3d3d3d] text-white'
-                                            : 'text-[#cecece] hover:text-white hover:bg-[#3a3a3a]'
+                                            : 'text-[#cfcfcf] hover:bg-[#2d2d2d] hover:text-white'
                                     }`}
                                 >
-                                    <span>产品计费策略</span>
-                                    <span className="ml-1.5 px-1 py-0.5 text-[10px] leading-none rounded bg-orange-500 text-white flex-shrink-0">本期改动</span>
+                                    产品计费策略
                                 </div>
                                 <div
                                     onClick={() => setCurrentMenu('product-package')}
-                                    className={`pl-[30px] pr-3 py-2 rounded-md cursor-pointer transition-colors duration-[140ms] text-[13px] ${
+                                    className={`flex h-9 items-center justify-between rounded-md pl-[30px] pr-3.5 cursor-pointer transition-colors duration-[140ms] text-[13px] leading-5 ${
                                         currentMenu === 'product-package'
                                             ? 'bg-[#3d3d3d] text-white'
-                                            : 'text-[#cecece] hover:text-white hover:bg-[#3a3a3a]'
+                                            : 'text-[#cfcfcf] hover:bg-[#2d2d2d] hover:text-white'
                                     }`}
                                 >
                                     产品套餐
                                 </div>
                                 <div
                                     onClick={() => setCurrentMenu('product-category')}
-                                    className={`pl-[30px] pr-3 py-2 rounded-md cursor-pointer transition-colors duration-[140ms] text-[13px] flex items-center justify-between ${
+                                    className={`flex h-9 items-center justify-between rounded-md pl-[30px] pr-3.5 cursor-pointer transition-colors duration-[140ms] text-[13px] leading-5 ${
                                         currentMenu === 'product-category'
                                             ? 'bg-[#3d3d3d] text-white'
-                                            : 'text-[#cecece] hover:text-white hover:bg-[#3a3a3a]'
+                                            : 'text-[#cfcfcf] hover:bg-[#2d2d2d] hover:text-white'
                                     }`}
                                 >
                                     <span>产品分类</span>
                                 </div>
                                 <div
                                     onClick={() => setCurrentMenu('product-quota')}
-                                    className={`pl-[30px] pr-3 py-2 rounded-md cursor-pointer transition-colors duration-[140ms] text-[13px] flex items-center justify-between ${
+                                    className={`flex h-9 items-center justify-between rounded-md pl-[30px] pr-3.5 cursor-pointer transition-colors duration-[140ms] text-[13px] leading-5 ${
                                         currentMenu === 'product-quota'
                                             ? 'bg-[#3d3d3d] text-white'
-                                            : 'text-[#cecece] hover:text-white hover:bg-[#3a3a3a]'
+                                            : 'text-[#cfcfcf] hover:bg-[#2d2d2d] hover:text-white'
                                     }`}
                                 >
                                     <span>产品配额</span>
@@ -11200,13 +11324,13 @@ export default function AdminPage() {
                         )}
                     </div>
 
-                    {/* 一级菜单：账单查询 */}
-                    <div className="mt-0.5">
+                    {/* 一级菜单：业务管理 */}
+                    <div>
                         <div
-                            className={`flex items-center justify-between px-3 py-2.5 rounded-md cursor-pointer transition-colors duration-[160ms] ${
-                                ['zhiqi-bill-customer'].includes(currentMenu)
-                                    ? 'bg-[#0f73f6] text-white'
-                                    : 'text-[#d0d0d0] hover:bg-[#3a3a3a] hover:text-white'
+                            className={`flex h-10 items-center justify-between rounded-md pl-2 pr-3.5 cursor-pointer transition-colors duration-[160ms] ${
+                                currentMenu === 'zhiqi-bill-customer' || adminCenterMenuItems.some(item => item.key === currentMenu)
+                                    ? 'text-white'
+                                    : 'text-[#dfdfdf] hover:bg-[#2d2d2d] hover:text-white'
                             }`}
                             onClick={() => {
                                 setZhiqiBillMenuExpanded(!zhiqiBillMenuExpanded);
@@ -11215,35 +11339,75 @@ export default function AdminPage() {
                                 }
                             }}
                         >
-                            <span className="text-[13px]">账单查询</span>
-                            <svg className={`w-3.5 h-3.5 transition-transform duration-[160ms] ${zhiqiBillMenuExpanded ? 'rotate-90' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                            </svg>
+                            <span className="flex items-center gap-2 text-[13px] font-normal leading-5">
+                                <SidebarMenuIcon name="billing" />
+                                业务管理
+                            </span>
+                            <SidebarMenuChevron expanded={zhiqiBillMenuExpanded} />
                         </div>
                         {/* 二级菜单 */}
                         {zhiqiBillMenuExpanded && (
-                            <div className="mt-0.5 space-y-0.5">
+                            <div className="space-y-0.5 pb-1">
                                 <div
                                     onClick={() => setCurrentMenu('zhiqi-bill-customer')}
-                                    className={`pl-[30px] pr-3 py-2 rounded-md cursor-pointer transition-colors duration-[140ms] text-[13px] ${
+                                    className={`flex h-9 items-center justify-between rounded-md pl-[30px] pr-3.5 cursor-pointer transition-colors duration-[140ms] text-[13px] leading-5 ${
                                         currentMenu === 'zhiqi-bill-customer'
                                             ? 'bg-[#3d3d3d] text-white'
-                                            : 'text-[#cecece] hover:text-white hover:bg-[#3a3a3a]'
+                                            : 'text-[#cfcfcf] hover:bg-[#2d2d2d] hover:text-white'
                                     }`}
                                 >
                                     客户账单
                                 </div>
+                                {/* 二级菜单：管理后台（产品控制台），按分组展示三级菜单 */}
+                                <div
+                                    onClick={() => {
+                                        setAdminCenterMenuExpanded(!adminCenterMenuExpanded);
+                                        if (!adminCenterMenuExpanded && !adminCenterMenuItems.some(item => item.key === currentMenu)) {
+                                            setCurrentMenu('admin-center-fc');
+                                        }
+                                    }}
+                                    className={`flex h-9 items-center justify-between rounded-md pl-[30px] pr-3.5 cursor-pointer transition-colors duration-[140ms] text-[13px] leading-5 ${
+                                        adminCenterMenuItems.some(item => item.key === currentMenu)
+                                            ? 'text-white'
+                                            : 'text-[#cfcfcf] hover:bg-[#2d2d2d] hover:text-white'
+                                    }`}
+                                >
+                                    <span>管理后台</span>
+                                    <SidebarMenuChevron expanded={adminCenterMenuExpanded} />
+                                </div>
+                                {adminCenterMenuExpanded && adminCenterMenuGroups.map((group, groupIndex) => (
+                                    <div key={group.title} className={groupIndex > 0 ? "pt-1" : ""}>
+                                        <div className="flex h-8 items-center pl-[30px] pr-3.5 text-[12px] leading-5 text-[#8c8c8c]">
+                                            {group.title}
+                                        </div>
+                                        <div className="space-y-0.5">
+                                            {group.items.map(item => (
+                                                <div
+                                                    key={item.key}
+                                                    onClick={() => setCurrentMenu(item.key)}
+                                                    className={`flex h-9 items-center justify-between rounded-md pl-[44px] pr-3.5 cursor-pointer transition-colors duration-[140ms] text-[13px] leading-5 ${
+                                                        currentMenu === item.key
+                                                            ? 'bg-[#3d3d3d] text-white'
+                                                            : 'text-[#cfcfcf] hover:bg-[#2d2d2d] hover:text-white'
+                                                    }`}
+                                                >
+                                                    <span className="truncate">{item.name}</span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                ))}
                             </div>
                         )}
                     </div>
 
                     {/* 一级菜单：经营分析 */}
-                    <div className="mt-0.5">
+                    <div>
                         <div
-                            className={`flex items-center justify-between px-3 py-2.5 rounded-md cursor-pointer transition-colors duration-[160ms] ${
+                            className={`flex h-10 items-center justify-between rounded-md pl-2 pr-3.5 cursor-pointer transition-colors duration-[160ms] ${
                                 ['analysis-overall', 'analysis-product', 'analysis-department', 'analysis-monitor', 'analysis-bill-check'].includes(currentMenu)
-                                ? 'bg-[#0f73f6] text-white'
-                                    : 'text-[#d0d0d0] hover:bg-[#3a3a3a] hover:text-white'
+                                ? 'text-white'
+                                    : 'text-[#dfdfdf] hover:bg-[#2d2d2d] hover:text-white'
                             }`}
                             onClick={() => {
                                 setBizAnalysisMenuExpanded(!bizAnalysisMenuExpanded);
@@ -11252,70 +11416,71 @@ export default function AdminPage() {
                                 }
                             }}
                         >
-                            <span className="text-[13px]">经营分析</span>
-                            <svg className={`w-3.5 h-3.5 transition-transform duration-[160ms] ${bizAnalysisMenuExpanded ? 'rotate-90' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                            </svg>
+                            <span className="flex items-center gap-2 text-[13px] font-normal leading-5">
+                                <SidebarMenuIcon name="analytics" />
+                                经营分析
+                            </span>
+                            <SidebarMenuChevron expanded={bizAnalysisMenuExpanded} />
                         </div>
                         {/* 二级菜单 */}
                         {bizAnalysisMenuExpanded && (
-                            <div className="mt-0.5 space-y-0.5">
+                            <div className="space-y-0.5 pb-1">
                                 <div
                                     onClick={() => setCurrentMenu('analysis-overall')}
-                                    className={`pl-[30px] pr-3 py-2 rounded-md cursor-pointer transition-colors duration-[140ms] text-[13px] flex items-center justify-between ${
+                                    className={`flex h-9 items-center justify-between rounded-md pl-[30px] pr-3.5 cursor-pointer transition-colors duration-[140ms] text-[13px] leading-5 ${
                                         currentMenu === 'analysis-overall'
                                             ? 'bg-[#3d3d3d] text-white'
-                                            : 'text-[#cecece] hover:text-white hover:bg-[#3a3a3a]'
+                                            : 'text-[#cfcfcf] hover:bg-[#2d2d2d] hover:text-white'
                                     }`}
                                 >
                                     <span>整体分析</span>
                                 </div>
                                 <div
                                     onClick={() => setCurrentMenu('analysis-product')}
-                                    className={`pl-[30px] pr-3 py-2 rounded-md cursor-pointer transition-colors duration-[140ms] text-[13px] flex items-center justify-between ${
+                                    className={`flex h-9 items-center justify-between rounded-md pl-[30px] pr-3.5 cursor-pointer transition-colors duration-[140ms] text-[13px] leading-5 ${
                                         currentMenu === 'analysis-product'
                                             ? 'bg-[#3d3d3d] text-white'
-                                            : 'text-[#cecece] hover:text-white hover:bg-[#3a3a3a]'
+                                            : 'text-[#cfcfcf] hover:bg-[#2d2d2d] hover:text-white'
                                     }`}
                                 >
                                     <span>产品分析</span>
                                 </div>
                                 <div
                                     onClick={() => setCurrentMenu('analysis-unit')}
-                                    className={`pl-[30px] pr-3 py-2 rounded-md cursor-pointer transition-colors duration-[140ms] text-[13px] flex items-center justify-between ${
+                                    className={`flex h-9 items-center justify-between rounded-md pl-[30px] pr-3.5 cursor-pointer transition-colors duration-[140ms] text-[13px] leading-5 ${
                                         currentMenu === 'analysis-unit'
                                             ? 'bg-[#3d3d3d] text-white'
-                                            : 'text-[#cecece] hover:text-white hover:bg-[#3a3a3a]'
+                                            : 'text-[#cfcfcf] hover:bg-[#2d2d2d] hover:text-white'
                                     }`}
                                 >
                                     <span>结算单元分析</span>
                                 </div>
                                 <div
                                     onClick={() => setCurrentMenu('analysis-department')}
-                                    className={`pl-[30px] pr-3 py-2 rounded-md cursor-pointer transition-colors duration-[140ms] text-[13px] flex items-center justify-between ${
+                                    className={`flex h-9 items-center justify-between rounded-md pl-[30px] pr-3.5 cursor-pointer transition-colors duration-[140ms] text-[13px] leading-5 ${
                                         currentMenu === 'analysis-department'
                                             ? 'bg-[#3d3d3d] text-white'
-                                            : 'text-[#cecece] hover:text-white hover:bg-[#3a3a3a]'
+                                            : 'text-[#cfcfcf] hover:bg-[#2d2d2d] hover:text-white'
                                     }`}
                                 >
                                     <span>部门分析</span>
                                 </div>
                                 <div
                                     onClick={() => setCurrentMenu('analysis-monitor')}
-                                    className={`pl-[30px] pr-3 py-2 rounded-md cursor-pointer transition-colors duration-[140ms] text-[13px] flex items-center justify-between ${
+                                    className={`flex h-9 items-center justify-between rounded-md pl-[30px] pr-3.5 cursor-pointer transition-colors duration-[140ms] text-[13px] leading-5 ${
                                         currentMenu === 'analysis-monitor'
                                             ? 'bg-[#3d3d3d] text-white'
-                                            : 'text-[#cecece] hover:text-white hover:bg-[#3a3a3a]'
+                                            : 'text-[#cfcfcf] hover:bg-[#2d2d2d] hover:text-white'
                                     }`}
                                 >
                                     <span>监控看板</span>
                                 </div>
                                 <div
                                     onClick={() => setCurrentMenu('analysis-bill-check')}
-                                    className={`pl-[30px] pr-3 py-2 rounded-md cursor-pointer transition-colors duration-[140ms] text-[13px] flex items-center justify-between ${
+                                    className={`flex h-9 items-center justify-between rounded-md pl-[30px] pr-3.5 cursor-pointer transition-colors duration-[140ms] text-[13px] leading-5 ${
                                         currentMenu === 'analysis-bill-check'
                                             ? 'bg-[#3d3d3d] text-white'
-                                            : 'text-[#cecece] hover:text-white hover:bg-[#3a3a3a]'
+                                            : 'text-[#cfcfcf] hover:bg-[#2d2d2d] hover:text-white'
                                     }`}
                                 >
                                     <span>账单核对</span>
@@ -11325,12 +11490,12 @@ export default function AdminPage() {
                     </div>
 
                     {/* 一级菜单：密钥管理 */}
-                    <div className="mt-0.5">
+                    <div>
                         <div
-                            className={`flex items-center justify-between px-3 py-2.5 rounded-md cursor-pointer transition-colors duration-[160ms] ${
+                            className={`flex h-10 items-center justify-between rounded-md pl-2 pr-3.5 cursor-pointer transition-colors duration-[160ms] ${
                                 ['platform-key', 'platform-api'].includes(currentMenu)
-                                    ? 'bg-[#0f73f6] text-white'
-                                    : 'text-[#d0d0d0] hover:bg-[#3a3a3a] hover:text-white'
+                                    ? 'text-white'
+                                    : 'text-[#dfdfdf] hover:bg-[#2d2d2d] hover:text-white'
                             }`}
                             onClick={() => {
                                 setPlatformConfigMenuExpanded(!platformConfigMenuExpanded);
@@ -11339,30 +11504,31 @@ export default function AdminPage() {
                                 }
                             }}
                         >
-                            <span className="text-[13px]">密钥管理</span>
-                            <svg className={`w-3.5 h-3.5 transition-transform duration-[160ms] ${platformConfigMenuExpanded ? 'rotate-90' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                            </svg>
+                            <span className="flex items-center gap-2 text-[13px] font-normal leading-5">
+                                <SidebarMenuIcon name="keys" />
+                                密钥管理
+                            </span>
+                            <SidebarMenuChevron expanded={platformConfigMenuExpanded} />
                         </div>
                         {/* 二级菜单 */}
                         {platformConfigMenuExpanded && (
-                            <div className="mt-0.5 space-y-0.5">
+                            <div className="space-y-0.5 pb-1">
                                 <div
                                     onClick={() => setCurrentMenu('platform-key')}
-                                    className={`pl-[30px] pr-3 py-2 rounded-md cursor-pointer transition-colors duration-[140ms] text-[13px] ${
+                                    className={`flex h-9 items-center justify-between rounded-md pl-[30px] pr-3.5 cursor-pointer transition-colors duration-[140ms] text-[13px] leading-5 ${
                                         currentMenu === 'platform-key'
                                             ? 'bg-[#3d3d3d] text-white'
-                                            : 'text-[#cecece] hover:text-white hover:bg-[#3a3a3a]'
+                                            : 'text-[#cfcfcf] hover:bg-[#2d2d2d] hover:text-white'
                                     }`}
                                 >
                                     密钥管理
                                 </div>
                                 <div
                                     onClick={() => setCurrentMenu('platform-api')}
-                                    className={`pl-[30px] pr-3 py-2 rounded-md cursor-pointer transition-colors duration-[140ms] text-[13px] ${
+                                    className={`flex h-9 items-center justify-between rounded-md pl-[30px] pr-3.5 cursor-pointer transition-colors duration-[140ms] text-[13px] leading-5 ${
                                         currentMenu === 'platform-api'
                                             ? 'bg-[#3d3d3d] text-white'
-                                            : 'text-[#cecece] hover:text-white hover:bg-[#3a3a3a]'
+                                            : 'text-[#cfcfcf] hover:bg-[#2d2d2d] hover:text-white'
                                     }`}
                                 >
                                     系统间对接API接口
@@ -11372,12 +11538,12 @@ export default function AdminPage() {
                     </div>
 
                     {/* 一级菜单：平台配置 */}
-                    <div className="mt-0.5">
+                    <div>
                         <div
-                            className={`flex items-center justify-between px-3 py-2.5 rounded-md cursor-pointer transition-colors duration-[160ms] ${
+                            className={`flex h-10 items-center justify-between rounded-md pl-2 pr-3.5 cursor-pointer transition-colors duration-[160ms] ${
                                 ['platform-portal', 'platform-enterprise-1', 'platform-region', 'platform-billing'].includes(currentMenu)
-                                    ? 'bg-[#0f73f6] text-white'
-                                    : 'text-[#d0d0d0] hover:bg-[#3a3a3a] hover:text-white'
+                                    ? 'text-white'
+                                    : 'text-[#dfdfdf] hover:bg-[#2d2d2d] hover:text-white'
                             }`}
                             onClick={() => {
                                 setPlatformSettingMenuExpanded(!platformSettingMenuExpanded);
@@ -11386,40 +11552,41 @@ export default function AdminPage() {
                                 }
                             }}
                         >
-                            <span className="text-[13px]">平台配置</span>
-                            <svg className={`w-3.5 h-3.5 transition-transform duration-[160ms] ${platformSettingMenuExpanded ? 'rotate-90' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                            </svg>
+                            <span className="flex items-center gap-2 text-[13px] font-normal leading-5">
+                                <SidebarMenuIcon name="settings" />
+                                平台配置
+                            </span>
+                            <SidebarMenuChevron expanded={platformSettingMenuExpanded} />
                         </div>
                         {/* 二级菜单 */}
                         {platformSettingMenuExpanded && (
-                            <div className="mt-0.5 space-y-0.5">
+                            <div className="space-y-0.5 pb-1">
                                 <div
                                     onClick={() => setCurrentMenu('platform-enterprise-1')}
-                                    className={`pl-[30px] pr-3 py-2 rounded-md cursor-pointer transition-colors duration-[140ms] text-[13px] flex items-center justify-between ${
+                                    className={`flex h-9 items-center justify-between rounded-md pl-[30px] pr-3.5 cursor-pointer transition-colors duration-[140ms] text-[13px] leading-5 ${
                                         currentMenu === 'platform-enterprise-1'
                                             ? 'bg-[#3d3d3d] text-white'
-                                            : 'text-[#cecece] hover:text-white hover:bg-[#3a3a3a]'
+                                            : 'text-[#cfcfcf] hover:bg-[#2d2d2d] hover:text-white'
                                     }`}
                                 >
                                     <span>企业配置</span>
                                 </div>
                                 <div
                                     onClick={() => setCurrentMenu('platform-region')}
-                                    className={`pl-[30px] pr-3 py-2 rounded-md cursor-pointer transition-colors duration-[140ms] text-[13px] flex items-center justify-between ${
+                                    className={`flex h-9 items-center justify-between rounded-md pl-[30px] pr-3.5 cursor-pointer transition-colors duration-[140ms] text-[13px] leading-5 ${
                                         currentMenu === 'platform-region'
                                             ? 'bg-[#3d3d3d] text-white'
-                                            : 'text-[#cecece] hover:text-white hover:bg-[#3a3a3a]'
+                                            : 'text-[#cfcfcf] hover:bg-[#2d2d2d] hover:text-white'
                                     }`}
                                 >
                                     <span>地域可用区</span>
                                 </div>
                                 <div
                                     onClick={() => setCurrentMenu('platform-billing')}
-                                    className={`pl-[30px] pr-3 py-2 rounded-md cursor-pointer transition-colors duration-[140ms] text-[13px] flex items-center justify-between ${
+                                    className={`flex h-9 items-center justify-between rounded-md pl-[30px] pr-3.5 cursor-pointer transition-colors duration-[140ms] text-[13px] leading-5 ${
                                         currentMenu === 'platform-billing'
                                             ? 'bg-[#3d3d3d] text-white'
-                                            : 'text-[#cecece] hover:text-white hover:bg-[#3a3a3a]'
+                                            : 'text-[#cfcfcf] hover:bg-[#2d2d2d] hover:text-white'
                                     }`}
                                 >
                                     <span>计费配置</span>
@@ -11429,12 +11596,12 @@ export default function AdminPage() {
                     </div>
 
                     {/* 一级菜单：管理后台 */}
-                    <div className="mt-0.5">
+                    <div>
                         <div
-                            className={`flex items-center justify-between px-3 py-2.5 rounded-md cursor-pointer transition-colors duration-[160ms] ${
+                            className={`flex h-10 items-center justify-between rounded-md pl-2 pr-3.5 cursor-pointer transition-colors duration-[160ms] ${
                                 currentMenu === 'zhiqi-admin'
-                                    ? 'bg-[#0f73f6] text-white'
-                                    : 'text-[#d0d0d0] hover:bg-[#3a3a3a] hover:text-white'
+                                    ? 'text-white'
+                                    : 'text-[#dfdfdf] hover:bg-[#2d2d2d] hover:text-white'
                             }`}
                             onClick={() => {
                                 setAdminMenuExpanded(!adminMenuExpanded);
@@ -11443,23 +11610,62 @@ export default function AdminPage() {
                                 }
                             }}
                         >
-                            <span className="text-[13px]">管理后台</span>
-                            <svg className={`w-3.5 h-3.5 transition-transform duration-[160ms] ${adminMenuExpanded ? 'rotate-90' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                            </svg>
+                            <span className="flex items-center gap-2 text-[13px] font-normal leading-5">
+                                <SidebarMenuIcon name="admin" />
+                                管理后台
+                            </span>
+                            <SidebarMenuChevron expanded={adminMenuExpanded} />
                         </div>
                         {/* 二级菜单：智企管理后台 */}
                         {adminMenuExpanded && (
-                            <div className="mt-0.5 space-y-0.5">
+                            <div className="space-y-0.5 pb-1">
                                 <div
                                     onClick={() => setCurrentMenu('zhiqi-admin')}
-                                    className={`pl-[30px] pr-3 py-2 rounded-md cursor-pointer transition-colors duration-[140ms] text-[13px] ${
+                                    className={`flex h-9 items-center justify-between rounded-md pl-[30px] pr-3.5 cursor-pointer transition-colors duration-[140ms] text-[13px] leading-5 ${
                                         currentMenu === 'zhiqi-admin'
                                             ? 'bg-[#3d3d3d] text-white'
-                                            : 'text-[#cecece] hover:text-white hover:bg-[#3a3a3a]'
+                                            : 'text-[#cfcfcf] hover:bg-[#2d2d2d] hover:text-white'
                                     }`}
                                 >
                                     智企管理后台
+                                </div>
+                            </div>
+                        )}
+                    </div>
+
+                    {/* 一级菜单：权限管理 */}
+                    <div>
+                        <div
+                            className={`flex h-10 items-center justify-between rounded-md pl-2 pr-3.5 cursor-pointer transition-colors duration-[160ms] ${
+                                currentMenu === 'permission-menus'
+                                    ? 'text-white'
+                                    : 'text-[#dfdfdf] hover:bg-[#2d2d2d] hover:text-white'
+                            }`}
+                            onClick={() => {
+                                setPermissionMenuExpanded(!permissionMenuExpanded);
+                                if (!permissionMenuExpanded) {
+                                    setCurrentMenu('permission-menus');
+                                }
+                            }}
+                        >
+                            <span className="flex items-center gap-2 text-[13px] font-normal leading-5">
+                                <SidebarMenuIcon name="permissions" />
+                                权限管理
+                            </span>
+                            <SidebarMenuChevron expanded={permissionMenuExpanded} />
+                        </div>
+                        {/* 二级菜单：菜单管理 */}
+                        {permissionMenuExpanded && (
+                            <div className="space-y-0.5 pb-1">
+                                <div
+                                    onClick={() => setCurrentMenu('permission-menus')}
+                                    className={`flex h-9 items-center justify-between rounded-md pl-[30px] pr-3.5 cursor-pointer transition-colors duration-[140ms] text-[13px] leading-5 ${
+                                        currentMenu === 'permission-menus'
+                                            ? 'bg-[#3d3d3d] text-white'
+                                            : 'text-[#cfcfcf] hover:bg-[#2d2d2d] hover:text-white'
+                                    }`}
+                                >
+                                    菜单管理
                                 </div>
                             </div>
                         )}
@@ -23537,6 +23743,35 @@ export default function AdminPage() {
                     </div>
                         </>
                     )}
+                    {currentMenu.startsWith('admin-center-') && (() => {
+                        const activeItem = adminCenterMenuItems.find(item => item.key === currentMenu);
+                        if (!activeItem) return null;
+                        return (
+                            <div className="flex-1 min-w-0 overflow-auto bg-[#f5f6f8]">
+                                <div className="border-b border-gray-200 bg-white px-6 py-3.5">
+                                    <div className="flex items-center gap-2">
+                                        <span className="text-xs text-gray-400">业务管理</span>
+                                        <span className="text-gray-300">/</span>
+                                        <span className="text-xs text-gray-400">管理后台</span>
+                                        <span className="text-gray-300">/</span>
+                                        <span className="text-xs text-gray-400">{activeItem.group}</span>
+                                        <span className="text-gray-300">/</span>
+                                        <h1 className="text-base font-medium text-gray-900">{activeItem.name}</h1>
+                                    </div>
+                                </div>
+                                <div className="p-6">
+                                    <div className="flex min-h-[360px] flex-col items-center justify-center rounded-md border border-gray-200 bg-white">
+                                        <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#eef4ff] text-[#0f73f6]">
+                                            <AdminCenterMenuIcon className="h-6 w-6" />
+                                        </span>
+                                        <p className="mt-4 text-sm font-medium text-gray-900">{activeItem.name}</p>
+                                        <p className="mt-1.5 text-xs text-gray-400">功能建设中</p>
+                                    </div>
+                                </div>
+                            </div>
+                        );
+                    })()}
+                    {currentMenu === 'permission-menus' && <MenuManagement />}
                 </div>
             </main>
 

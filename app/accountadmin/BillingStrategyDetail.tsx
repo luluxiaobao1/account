@@ -1295,18 +1295,15 @@ export default function BillingStrategyDetail({ product, items, onItemsChange, o
                 </div>
             </div>
 
-            {/* Tabs；badge=true 的 tab 为本期有改动 */}
+            {/* Tabs */}
             <div className="flex items-center gap-10 px-5 mt-4 border-b border-gray-200">
-                {([["discount", "折扣配置", true], ["usage", "按量计费项", true], ["combo", "组合计费项", false], ["package", "资源包", false], ["related", "关联其他产品计费项", false]] as const).map(([k, label, badge]) => (
+                {([["discount", "折扣配置"], ["usage", "按量计费项"], ["combo", "组合计费项"], ["package", "资源包"], ["related", "关联其他产品计费项"]] as const).map(([k, label]) => (
                     <button
                         key={k}
                         onClick={() => setTab(k)}
                         className={`flex items-center gap-1.5 py-3 text-sm border-b-2 -mb-px ${tab === k ? "border-[#0f73f6] text-[#0f73f6] font-medium" : "border-transparent text-gray-900 hover:text-[#0f73f6]"}`}
                     >
                         {label}
-                        {badge && (
-                            <span className="px-1 py-0.5 text-[10px] font-normal leading-none rounded bg-orange-500 text-white flex-shrink-0 whitespace-nowrap">本期改动</span>
-                        )}
                     </button>
                 ))}
             </div>
@@ -1418,8 +1415,7 @@ export default function BillingStrategyDetail({ product, items, onItemsChange, o
                                     <th className={`${th} whitespace-nowrap`}>出账周期</th>
                                     <th className={`${th} w-[150px]`}>官方标准价</th>
                                     <th className={`${th} w-[150px]`}>成本价</th>
-                                    {/* 折扣设置方式：本期改动列，背景高亮 */}
-                                    <th className={`${th} w-[140px] whitespace-nowrap bg-amber-50 border-x border-amber-200`}>折扣设置方式</th>
+                                    <th className={`${th} w-[140px] whitespace-nowrap`}>折扣设置方式</th>
                                     {DISCOUNT_COLUMNS.map(c => (
                                         <th key={c.field} className={th}>
                                             <div className="whitespace-nowrap">{c.label}</div>
@@ -1474,7 +1470,7 @@ export default function BillingStrategyDetail({ product, items, onItemsChange, o
                                         {(() => {
                                             const s = sourceOf(row);
                                             return (
-                                                <td className={`${td} bg-amber-50 border-x border-amber-200`}>
+                                                <td className={td}>
                                                     <div className="whitespace-nowrap">{SOURCE_LABELS[s.source]}</div>
                                                     {s.source === "group" && <div className="mt-1 text-xs text-gray-500 break-all">{s.group}</div>}
                                                 </td>
